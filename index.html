@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ko" class="dark">
 <head>
-  <!-- CTA 세무사 진도 & 자동 복습 스케줄러 -->
+  <!-- CTA 세무사 진도 & 자동 복습 스케줄러 (Firebase 실시간 클라우드 동기화 지원) -->
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -12,6 +12,10 @@
   <title>CTA 스케줄러 · 세무사 진도 & 복습</title>
   <!-- Tailwind CSS CDN -->
   <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Firebase Compat SDK (Auth + Firestore) -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
   <!-- Google Fonts: Inter & Noto Sans KR -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -104,13 +108,20 @@
           <button onclick="switchTab('settings')" data-nav="settings" class="nav-btn px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all">설정</button>
         </nav>
 
-        <!-- Remaining Badge -->
+        <!-- Cloud Sync Pill, Timer Pill & Remaining Badge -->
         <div class="flex items-center gap-2 shrink-0">
+          <!-- Cloud Sync Status Pill -->
+          <button id="headerCloudBtn" onclick="openCloudSyncSheet()" class="px-2.5 py-1.5 rounded-xl bg-slate-900 border border-slate-700/80 hover:border-blue-500/50 active:scale-95 text-[11px] font-bold text-slate-300 flex items-center gap-1.5 transition-all" title="클라우드 동기화">
+            <span id="headerCloudDot" class="w-2 h-2 rounded-full bg-slate-500"></span>
+            <span id="headerCloudText" class="hidden sm:inline">오프라인</span>
+          </button>
+
           <!-- Live Timer Pill (Visible when running) -->
           <button id="headerTimerPill" onclick="switchTab('today')" class="hidden px-2.5 py-1 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-[11px] font-extrabold text-emerald-300 tabular-nums items-center gap-1.5 animate-pulse">
             <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
             <span id="headerTimerText">00:00:00</span>
           </button>
+
           <div class="text-right">
             <div class="text-[10px] text-slate-400 font-semibold">오늘 남은 할 일</div>
             <div id="headerRemainingCount" class="text-sm font-extrabold text-blue-400 tabular-nums">0건</div>
@@ -311,7 +322,7 @@
           </div>
           <span id="streakBadge" class="px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-500/35 text-amber-300 text-xs font-extrabold shrink-0">🔥 0일 연속</span>
         </div>
-        <div id="studyHeatmapGrid" class="grid grid-cols-14 gap-1 sm:gap-1.5" style="grid-template-columns: repeat(14, minmax(0, 1fr));">
+        <div id="studyHeatmapGrid" class="grid gap-1 sm:gap-1.5" style="grid-template-columns: repeat(14, minmax(0, 1fr));">
           <!-- Rendered by JS -->
         </div>
         <div class="flex items-center justify-end gap-1.5 text-[10px] text-slate-500">
@@ -350,6 +361,11 @@
 
     <!-- ==================== TAB 4: 설정 ==================== -->
     <section id="tab-settings" class="tab-section hidden space-y-4">
+      <!-- Firebase Cloud Sync Card -->
+      <div id="settingsCloudCard" class="bg-gradient-to-r from-indigo-950/60 to-blue-950/50 border border-indigo-500/35 rounded-2xl p-4 space-y-3">
+        <!-- Rendered by JS -->
+      </div>
+
       <!-- PWA Install Guide Card -->
       <div class="bg-gradient-to-r from-blue-950/60 to-emerald-950/50 border border-blue-500/30 rounded-2xl p-4 flex items-center justify-between gap-3">
         <div>
@@ -436,8 +452,8 @@
       <div class="bg-[#111827] border border-slate-800 rounded-2xl p-4 space-y-3">
         <div class="flex items-center justify-between">
           <div>
-            <h2 class="text-sm font-extrabold text-white">데이터 백업 및 복원</h2>
-            <p class="text-[11px] text-slate-400">모바일에서는 텍스트 복사 후 카톡 '나에게 보내기' 백업이 편합니다.</p>
+            <h2 class="text-sm font-extrabold text-white">데이터 백업 및 복원 (수동)</h2>
+            <p class="text-[11px] text-slate-400">클라우드 외에 파일이나 텍스트로 따로 보관할 때 사용하세요.</p>
           </div>
           <span class="px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 text-[10px] font-bold shrink-0">자동 저장 중</span>
         </div>
@@ -494,6 +510,120 @@
   <div id="toastContainer" class="fixed bottom-toast-safe md:bottom-6 left-4 right-4 md:left-auto md:right-6 md:w-96 z-40 space-y-2 pointer-events-none"></div>
 
   <script>
+    // =========================================================================
+    // 0. FIREBASE 설정 (여기에 본인 Firebase 콘솔에서 복사한 값을 붙여넣으세요!)
+    // =========================================================================
+    const FIREBASE_CONFIG = {
+      apiKey: "",
+      authDomain: "",
+      projectId: "",
+      storageBucket: "",
+      messagingSenderId: "",
+      appId: ""
+    };
+
+    // =========================================================================
+    // 1. PWA DYNAMIC ICON, MANIFEST & HAPTIC
+    // =========================================================================
+    function generatePwaIconDataUrl(size) {
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d');
+
+      const grad = ctx.createLinearGradient(0, 0, size, size);
+      grad.addColorStop(0, '#0f172a');
+      grad.addColorStop(0.5, '#1e3a8a');
+      grad.addColorStop(1, '#065f46');
+
+      const r = size * 0.22;
+      ctx.beginPath();
+      ctx.moveTo(r, 0);
+      ctx.lineTo(size - r, 0);
+      ctx.quadraticCurveTo(size, 0, size, r);
+      ctx.lineTo(size, size - r);
+      ctx.quadraticCurveTo(size, size, size - r, size);
+      ctx.lineTo(r, size);
+      ctx.quadraticCurveTo(0, size, 0, size - r);
+      ctx.lineTo(0, r);
+      ctx.quadraticCurveTo(0, 0, r, 0);
+      ctx.closePath();
+      ctx.fillStyle = grad;
+      ctx.fill();
+
+      ctx.strokeStyle = 'rgba(255,255,255,0.18)';
+      ctx.lineWidth = Math.max(2, size * 0.02);
+      ctx.stroke();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = `800 ${Math.round(size * 0.34)}px Inter, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('CTA', size / 2, size * 0.45);
+
+      ctx.fillStyle = '#34d399';
+      ctx.font = `700 ${Math.round(size * 0.13)}px Inter, sans-serif`;
+      ctx.fillText('STUDY PRO', size / 2, size * 0.72);
+
+      return canvas.toDataURL('image/png');
+    }
+
+    function initPwaEnvironment() {
+      try {
+        const icon192 = generatePwaIconDataUrl(192);
+        const icon512 = generatePwaIconDataUrl(512);
+
+        const appleIcon = document.createElement('link');
+        appleIcon.rel = 'apple-touch-icon';
+        appleIcon.href = icon192;
+        document.head.appendChild(appleIcon);
+
+        const favicon = document.createElement('link');
+        favicon.rel = 'icon';
+        favicon.type = 'image/png';
+        favicon.href = icon192;
+        document.head.appendChild(favicon);
+
+        const manifestObj = {
+          name: 'CTA 세무사 진도 & 자동 복습 스케줄러',
+          short_name: 'CTA 스케줄러',
+          start_url: './',
+          display: 'standalone',
+          orientation: 'portrait',
+          background_color: '#0b1120',
+          theme_color: '#0b1120',
+          icons: [
+            { src: icon192, sizes: '192x192', type: 'image/png', purpose: 'any maskable' },
+            { src: icon512, sizes: '512x512', type: 'image/png', purpose: 'any maskable' }
+          ]
+        };
+        const blob = new Blob([JSON.stringify(manifestObj)], { type: 'application/manifest+json' });
+        const manifestLink = document.createElement('link');
+        manifestLink.rel = 'manifest';
+        manifestLink.href = URL.createObjectURL(blob);
+        document.head.appendChild(manifestLink);
+
+        const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+        const dismissed = localStorage.getItem('cta_pwa_banner_dismissed') === '1';
+        if (!isStandalone && !dismissed) {
+          document.getElementById('pwaInstallBanner').classList.remove('hidden');
+        }
+      } catch (e) {
+        console.warn('PWA init skipped:', e);
+      }
+    }
+
+    function dismissPwaBanner() {
+      localStorage.setItem('cta_pwa_banner_dismissed', '1');
+      document.getElementById('pwaInstallBanner').classList.add('hidden');
+    }
+
+    function haptic(ms = 12) {
+      try {
+        if (navigator.vibrate) navigator.vibrate(ms);
+      } catch (_) {}
+    }
+
     // =========================================================================
     // 2. LOCAL DATE & SAFETY UTILITIES
     // =========================================================================
@@ -597,6 +727,7 @@
         exam: { title: '세무사(CTA) 1차 시험', dDay: '2027-04-24' },
         weekdayHours: { 1: 8, 2: 8, 3: 8, 4: 8, 5: 8, 6: 4, 0: 0 },
         studyLogs: {},
+        updatedAt: 0,
         subjects,
         chapters
       };
@@ -604,7 +735,6 @@
       autoScheduleChapters(st, null, false);
 
       // Seed realistic today new, today review, and overdue items
-      // Today Review (with weak stats)
       chapters[0].taskType = 'review'; chapters[0].roundCount = 2; chapters[0].reviewStage = 1; chapters[0].scheduledDate = today;
       chapters[0].oCount = 1; chapters[0].triCount = 1; chapters[0].lastStudiedDate = addDays(today, -3);
       chapters[0].completionHistory = [{ date: addDays(today, -4), type: 'new', rating: null }, { date: addDays(today, -3), type: 'review', rating: '△' }];
@@ -613,12 +743,10 @@
       chapters[10].xCount = 2; chapters[10].triCount = 1; chapters[10].lastStudiedDate = addDays(today, -1);
       chapters[10].completionHistory = [{ date: addDays(today, -3), type: 'new', rating: null }, { date: addDays(today, -1), type: 'review', rating: 'X' }];
 
-      // Overdue (yesterday & 2 days ago)
       chapters[6].taskType = 'new'; chapters[6].scheduledDate = addDays(today, -1);
       chapters[20].taskType = 'review'; chapters[20].roundCount = 1; chapters[20].reviewStage = 0; chapters[20].scheduledDate = addDays(today, -2);
       chapters[20].triCount = 1; chapters[20].lastStudiedDate = addDays(today, -3);
 
-      // Today New Study
       chapters[1].scheduledDate = today;
       chapters[13].scheduledDate = today;
       chapters[23].scheduledDate = today;
@@ -626,12 +754,12 @@
       return st;
     }
 
-    // Ensure backward compatibility with older saved data or backups
     function normalizeState(st) {
       if (!st || typeof st !== 'object') return createDefaultState();
       if (!st.exam) st.exam = { title: '세무사(CTA) 1차 시험', dDay: '2027-04-24' };
       if (!st.weekdayHours) st.weekdayHours = { 1: 8, 2: 8, 3: 8, 4: 8, 5: 8, 6: 4, 0: 0 };
       if (!st.studyLogs || typeof st.studyLogs !== 'object') st.studyLogs = {};
+      if (typeof st.updatedAt !== 'number') st.updatedAt = 0;
       if (!Array.isArray(st.subjects)) st.subjects = [];
       if (!Array.isArray(st.chapters)) st.chapters = [];
       st.chapters.forEach(c => {
@@ -655,17 +783,282 @@
     let timerDateKey = getTodayStr();
     let timerIntervalId = null;
 
+    // Firebase Cloud Sync State
+    let fbReady = false;
+    let fbAuth = null;
+    let fbDb = null;
+    let fbUser = null;
+    let fbUnsubscribe = null;
+    let fbSyncStatus = 'unconfigured'; // 'unconfigured' | 'signed_out' | 'syncing' | 'synced' | 'error'
+    let fbLastSyncTime = null;
+    let fbWriteTimer = null;
+
     function loadState() {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
         if (raw) return normalizeState(JSON.parse(raw));
       } catch (e) {}
       const def = createDefaultState();
-      saveState(def);
+      saveState(def, false);
       return def;
     }
-    function saveState(st = state) {
+
+    function saveState(st = state, syncCloud = true) {
+      st.updatedAt = Date.now();
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(st)); } catch (e) {}
+      if (syncCloud && fbReady && fbUser) {
+        scheduleCloudUpload(st);
+      }
+    }
+
+    // =========================================================================
+    // 3.2 FIREBASE REAL-TIME CLOUD SYNC (Google Login + Firestore)
+    // =========================================================================
+    function isFirebaseConfigured() {
+      return Boolean(FIREBASE_CONFIG && FIREBASE_CONFIG.apiKey && FIREBASE_CONFIG.projectId);
+    }
+
+    function initFirebaseSync() {
+      if (!isFirebaseConfigured() || typeof firebase === 'undefined') {
+        fbSyncStatus = 'unconfigured';
+        renderCloudUI();
+        return;
+      }
+
+      try {
+        if (!firebase.apps.length) {
+          firebase.initializeApp(FIREBASE_CONFIG);
+        }
+        fbAuth = firebase.auth();
+        fbDb = firebase.firestore();
+        fbReady = true;
+        fbSyncStatus = 'signed_out';
+
+        fbAuth.onAuthStateChanged(user => {
+          fbUser = user;
+          if (fbUnsubscribe) { fbUnsubscribe(); fbUnsubscribe = null; }
+
+          if (user) {
+            fbSyncStatus = 'syncing';
+            renderCloudUI();
+            subscribeUserCloudDoc(user.uid);
+          } else {
+            fbSyncStatus = 'signed_out';
+            renderCloudUI();
+          }
+        });
+      } catch (e) {
+        console.error('Firebase init failed:', e);
+        fbSyncStatus = 'error';
+        renderCloudUI();
+      }
+    }
+
+    function subscribeUserCloudDoc(uid) {
+      const docRef = fbDb.collection('users').doc(uid);
+      fbUnsubscribe = docRef.onSnapshot(snap => {
+        if (!snap.exists) {
+          // First time login: push current local state to cloud
+          pushStateToCloudNow(state);
+          return;
+        }
+        const doc = snap.data();
+        const remoteUpdatedAt = Number(doc.updatedAt) || 0;
+        const localUpdatedAt = Number(state.updatedAt) || 0;
+
+        if (doc.payload && remoteUpdatedAt > localUpdatedAt) {
+          try {
+            const parsed = normalizeState(JSON.parse(doc.payload));
+            parsed.updatedAt = remoteUpdatedAt;
+            state = parsed;
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+            fbSyncStatus = 'synced';
+            fbLastSyncTime = new Date();
+            renderAll();
+            renderCloudUI();
+          } catch (err) {
+            console.error('Cloud payload parse error:', err);
+          }
+        } else if (localUpdatedAt > remoteUpdatedAt) {
+          // Local has newer changes while offline -> push to cloud
+          pushStateToCloudNow(state);
+        } else {
+          fbSyncStatus = 'synced';
+          fbLastSyncTime = new Date();
+          renderCloudUI();
+        }
+      }, err => {
+        console.error('Firestore listener error:', err);
+        fbSyncStatus = 'error';
+        renderCloudUI();
+        showToast('클라우드 동기화 권한 오류: Firestore 규칙을 확인해 주세요.', 'rose');
+      });
+    }
+
+    function scheduleCloudUpload(st) {
+      clearTimeout(fbWriteTimer);
+      fbSyncStatus = 'syncing';
+      renderCloudUI();
+      fbWriteTimer = setTimeout(() => pushStateToCloudNow(st), 450);
+    }
+
+    async function pushStateToCloudNow(st = state) {
+      if (!fbReady || !fbUser) return;
+      try {
+        fbSyncStatus = 'syncing';
+        renderCloudUI();
+        await fbDb.collection('users').doc(fbUser.uid).set({
+          payload: JSON.stringify(st),
+          updatedAt: st.updatedAt || Date.now(),
+          email: fbUser.email || ''
+        });
+        fbSyncStatus = 'synced';
+        fbLastSyncTime = new Date();
+        renderCloudUI();
+      } catch (err) {
+        console.error('Cloud upload failed:', err);
+        fbSyncStatus = 'error';
+        renderCloudUI();
+        showToast('클라우드 저장 실패. 네트워크 또는 보안 규칙을 확인하세요.', 'rose');
+      }
+    }
+
+    async function signInWithGoogle() {
+      if (!fbReady) {
+        openCloudSyncSheet();
+        return;
+      }
+      try {
+        haptic(12);
+        const provider = new firebase.auth.GoogleAuthProvider();
+        await fbAuth.signInWithPopup(provider);
+        closeBottomSheet();
+        showToast('구글 계정으로 로그인되었습니다! 실시간 동기화가 시작됩니다.', 'emerald');
+      } catch (err) {
+        console.error('Google Sign-In error:', err);
+        if (err.code === 'auth/unauthorized-domain') {
+          showToast('Firebase 콘솔 → Authentication → 승인된 도메인에 현재 주소를 추가해 주세요.', 'rose');
+        } else if (err.code === 'auth/popup-blocked') {
+          showToast('팝업이 차단되었습니다. 브라우저 팝업을 허용해 주세요.', 'rose');
+        } else if (err.code !== 'auth/popup-closed-by-user') {
+          showToast(`로그인 오류: ${err.message}`, 'rose');
+        }
+      }
+    }
+
+    async function signOutCloud() {
+      if (!fbReady || !fbAuth) return;
+      try {
+        await fbAuth.signOut();
+        closeBottomSheet();
+        showToast('로그아웃되었습니다. (기기 내 데이터는 유지됩니다)', 'blue');
+      } catch (err) {
+        showToast('로그아웃 중 오류가 발생했습니다.', 'rose');
+      }
+    }
+
+    function renderCloudUI() {
+      const dot = document.getElementById('headerCloudDot');
+      const txt = document.getElementById('headerCloudText');
+      if (dot && txt) {
+        if (fbSyncStatus === 'synced') {
+          dot.className = 'w-2 h-2 rounded-full bg-emerald-400 shadow shadow-emerald-400/60';
+          txt.textContent = '동기화됨';
+        } else if (fbSyncStatus === 'syncing') {
+          dot.className = 'w-2 h-2 rounded-full bg-blue-400 animate-ping';
+          txt.textContent = '동기화 중';
+        } else if (fbSyncStatus === 'signed_out') {
+          dot.className = 'w-2 h-2 rounded-full bg-amber-400';
+          txt.textContent = '로그인';
+        } else if (fbSyncStatus === 'error') {
+          dot.className = 'w-2 h-2 rounded-full bg-rose-500';
+          txt.textContent = '오류';
+        } else {
+          dot.className = 'w-2 h-2 rounded-full bg-slate-500';
+          txt.textContent = '로컬 모드';
+        }
+      }
+
+      const card = document.getElementById('settingsCloudCard');
+      if (!card) return;
+
+      if (fbSyncStatus === 'unconfigured') {
+        card.innerHTML = `
+          <div class="flex items-center justify-between gap-3">
+            <div>
+              <h2 class="text-sm font-extrabold text-white">☁️ Google 클라우드 실시간 동기화 (Firebase)</h2>
+              <p class="text-[11px] text-slate-300 mt-0.5">현재 로컬 전용 모드입니다. Firebase 키를 넣으면 폰·PC 실시간 동기화가 켜집니다.</p>
+            </div>
+            <button onclick="openCloudSyncSheet()" class="px-3.5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-xs font-extrabold text-white shrink-0 transition-all">연동 안내</button>
+          </div>
+        `;
+      } else if (fbUser) {
+        const timeStr = fbLastSyncTime ? fbLastSyncTime.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '방금 전';
+        card.innerHTML = `
+          <div class="flex items-center justify-between gap-3">
+            <div class="min-w-0">
+              <div class="flex items-center gap-2">
+                <span class="w-2.5 h-2.5 rounded-full ${fbSyncStatus === 'error' ? 'bg-rose-500' : 'bg-emerald-400'} shrink-0"></span>
+                <h2 class="text-sm font-extrabold text-white truncate">☁️ 클라우드 실시간 동기화 ON</h2>
+              </div>
+              <p class="text-[11px] text-slate-300 mt-0.5 truncate">${escapeHtml(fbUser.email || fbUser.displayName || 'Google 계정')} · 최근 동기화 ${timeStr}</p>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button onclick="pushStateToCloudNow()" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-xs font-bold text-blue-300">지금 동기화</button>
+              <button onclick="signOutCloud()" class="px-3 py-2 rounded-xl bg-rose-500/15 border border-rose-500/30 active:scale-95 text-xs font-bold text-rose-300">로그아웃</button>
+            </div>
+          </div>
+        `;
+      } else {
+        card.innerHTML = `
+          <div class="flex items-center justify-between gap-3">
+            <div>
+              <h2 class="text-sm font-extrabold text-white">☁️ Google 클라우드 실시간 동기화</h2>
+              <p class="text-[11px] text-slate-300 mt-0.5">구글 로그인하면 폰과 PC의 진도·복습 기록이 실시간으로 동기화됩니다.</p>
+            </div>
+            <button onclick="signInWithGoogle()" class="px-4 py-2.5 rounded-xl bg-white hover:bg-slate-100 active:scale-95 text-xs font-extrabold text-slate-900 shrink-0 shadow transition-all">G 구글 로그인</button>
+          </div>
+        `;
+      }
+    }
+
+    function openCloudSyncSheet() {
+      if (fbSyncStatus === 'unconfigured') {
+        openBottomSheet(`
+          <h3 class="text-base font-extrabold text-white">☁️ Firebase 실시간 동기화 연결 방법</h3>
+          <div class="space-y-2.5 text-xs text-slate-300 leading-relaxed">
+            <p>현재는 브라우저 내부에만 저장되는 <b>로컬 모드</b>로 동작 중입니다. 아래 순서대로 본인 Firebase 키를 넣으면 폰·PC 실시간 동기화가 활성화됩니다.</p>
+            <div class="bg-slate-900 border border-slate-800 rounded-xl p-3 space-y-1.5">
+              <div><b class="text-blue-400">1.</b> Firebase 콘솔에서 웹 앱을 등록해 <code class="text-emerald-300">firebaseConfig</code> 복사</div>
+              <div><b class="text-blue-400">2.</b> Authentication에서 <b>Google 로그인</b> 켜기 + 승인 도메인에 <code class="text-emerald-300">아이디.github.io</code> 추가</div>
+              <div><b class="text-blue-400">3.</b> Firestore Database 생성 후 본인 계정만 허용하는 보안 규칙 저장</div>
+              <div><b class="text-blue-400">4.</b> <code class="text-emerald-300">index.html</code> 상단의 <code class="text-amber-300">FIREBASE_CONFIG</code>에 붙여넣기</div>
+            </div>
+          </div>
+          <button onclick="closeBottomSheet()" class="w-full min-h-[48px] rounded-2xl bg-blue-600 text-xs font-extrabold text-white active:scale-95">확인</button>
+        `);
+      } else if (fbUser) {
+        const timeStr = fbLastSyncTime ? fbLastSyncTime.toLocaleTimeString('ko-KR') : '-';
+        openBottomSheet(`
+          <h3 class="text-base font-extrabold text-white">☁️ 클라우드 동기화 상태</h3>
+          <div class="bg-slate-900 border border-slate-800 rounded-xl p-3.5 space-y-1.5 text-xs">
+            <div class="flex justify-between"><span class="text-slate-400">연결 계정</span><span class="font-bold text-white">${escapeHtml(fbUser.email || 'Google')}</span></div>
+            <div class="flex justify-between"><span class="text-slate-400">상태</span><span class="font-extrabold text-emerald-400">${fbSyncStatus === 'error' ? '오류 발생' : '실시간 동기화 중'}</span></div>
+            <div class="flex justify-between"><span class="text-slate-400">최근 동기화</span><span class="font-bold text-slate-200">${timeStr}</span></div>
+          </div>
+          <div class="grid grid-cols-2 gap-2.5 pt-1">
+            <button onclick="pushStateToCloudNow(); closeBottomSheet(); showToast('클라우드에 강제 저장했습니다.','emerald');" class="min-h-[48px] rounded-2xl bg-blue-600 text-xs font-extrabold text-white active:scale-95">지금 강제 업로드</button>
+            <button onclick="signOutCloud()" class="min-h-[48px] rounded-2xl bg-rose-500/15 border border-rose-500/35 text-xs font-extrabold text-rose-300 active:scale-95">로그아웃</button>
+          </div>
+        `);
+      } else {
+        openBottomSheet(`
+          <h3 class="text-base font-extrabold text-white">☁️ 구글 로그인으로 실시간 동기화</h3>
+          <p class="text-xs text-slate-400 leading-relaxed">로그인하면 지금 이 기기에 입력한 공부 기록이 내 Google 클라우드에 안전하게 저장되며, 다른 폰·PC에서도 바로 이어서 쓸 수 있습니다.</p>
+          <button onclick="signInWithGoogle()" class="w-full min-h-[50px] rounded-2xl bg-white hover:bg-slate-100 active:scale-95 text-sm font-extrabold text-slate-900 shadow-lg transition-all">G Google 계정으로 계속하기</button>
+          <button onclick="closeBottomSheet()" class="w-full min-h-[44px] rounded-2xl bg-slate-800 text-xs font-bold text-slate-300">나중에 하기</button>
+        `);
+      }
     }
 
     // =========================================================================
@@ -691,7 +1084,6 @@
       const today = getTodayStr();
       if (timerRunning) {
         if (timerDateKey !== today) {
-          // Day rolled over while running
           timerDateKey = today;
           timerBaseSec = Number(state.studyLogs[today]) || 0;
           timerStartTs = Date.now();
@@ -712,7 +1104,8 @@
         timerIntervalId = setInterval(() => {
           const cur = getTodayStudySec();
           state.studyLogs[getTodayStr()] = cur;
-          if (cur % 5 === 0) saveState();
+          // Save locally every 5s without spamming cloud writes
+          if (cur % 5 === 0) saveState(state, false);
           renderTimerUI();
         }, 1000);
       } else {
@@ -721,7 +1114,7 @@
         timerStartTs = null;
         clearInterval(timerIntervalId);
         timerIntervalId = null;
-        saveState();
+        saveState(state, true);
       }
       renderTimerUI();
     }
@@ -811,7 +1204,7 @@
     window.addEventListener('beforeunload', () => {
       if (timerRunning) {
         state.studyLogs[getTodayStr()] = getTodayStudySec();
-        saveState();
+        saveState(state, true);
       }
     });
 
@@ -974,7 +1367,6 @@
         ch.xCount = rec.prev.xCount;
         ch.lastStudiedDate = rec.prev.lastStudiedDate;
       } else {
-        // Fallback for legacy history entries without snapshot
         ch.scheduledDate = getTodayStr();
         if (rec.type === 'new') {
           ch.taskType = 'new';
@@ -989,44 +1381,6 @@
       saveState();
       renderAll();
       showToast(`'${escapeHtml(ch.title)}' 완료 처리를 되돌렸습니다.`, 'blue', true);
-    }
-
-    function rateReviewChapter(chapId, rating) {
-      const ch = state.chapters.find(c => c.id === chapId);
-      if (!ch) return;
-      pushUndo();
-      haptic(12);
-      const today = getTodayStr();
-      const sub = getSubject(ch.subjectId);
-      const cycle = (sub.reviewCycle && sub.reviewCycle.length) ? sub.reviewCycle : [1, 3, 7, 14, 30];
-      let gap = 1, msg = '';
-
-      if (rating === 'O') {
-        ch.oCount += 1;
-        ch.roundCount += 1;
-        const nextStage = Math.min(ch.reviewStage + 1, cycle.length - 1);
-        ch.reviewStage = nextStage;
-        gap = cycle[nextStage];
-        msg = `[O 확실] 다음 복습: ${addDays(today, gap)} (+${gap}일)`;
-      } else if (rating === '△') {
-        ch.triCount += 1;
-        ch.roundCount += 1;
-        gap = 3;
-        msg = `[△ 애매] 현재 단계 유지, +3일(${addDays(today, 3)}) 재복습`;
-      } else {
-        ch.xCount += 1;
-        ch.reviewStage = 0;
-        gap = 1;
-        msg = `[X 모름] 초기화! 내일(${addDays(today, 1)}) 재복습`;
-      }
-
-      ch.lastStudiedDate = today;
-      ch.scheduledDate = addDays(today, gap);
-      ch.completionHistory.push({ date: today, type: 'review', rating });
-
-      saveState();
-      renderAll();
-      showToast(msg, rating === 'X' ? 'rose' : 'emerald', true);
     }
 
     function redistributeOverdue(days) {
@@ -1076,18 +1430,6 @@
       showToast(`'${escapeHtml(ch.title)}'을(를) 오늘 복습에 추가했습니다.`, 'emerald', true);
     }
 
-    function pushWeakToTodayReview(chapId) {
-      const ch = state.chapters.find(c => c.id === chapId);
-      if (!ch) return;
-      pushUndo();
-      haptic(12);
-      ch.taskType = 'review';
-      ch.scheduledDate = getTodayStr();
-      saveState();
-      renderAll();
-      showToast(`'${ch.title}'을(를) 오늘 복습에 추가했습니다.`, 'emerald', true);
-    }
-
     // =========================================================================
     // 5. BOTTOM SHEET & TOAST & NAVIGATION
     // =========================================================================
@@ -1120,7 +1462,7 @@
       setTimeout(() => {
         toast.classList.add('opacity-0', 'translate-y-2');
         setTimeout(() => toast.remove(), 280);
-      }, allowUndo ? 4500 : 2600);
+      }, allowUndo ? 4500 : 2800);
     }
 
     function switchTab(tab) {
@@ -1151,6 +1493,7 @@
     function renderAll() {
       renderHeader();
       renderTimerUI();
+      renderCloudUI();
       if (currentTab === 'today') renderTodayTab();
       if (currentTab === 'calendar') renderCalendarTab();
       if (currentTab === 'analytics') renderAnalyticsTab();
@@ -1181,7 +1524,6 @@
     function renderTodayTab() {
       const today = getTodayStr();
 
-      // Horizontal subject filter chips
       document.getElementById('todaySubjectFilters').innerHTML = `
         <button onclick="setTodayFilter('all')" class="px-3.5 py-2 rounded-full text-xs font-extrabold shrink-0 border transition-all active:scale-95 ${
           todayFilterSub === 'all' ? 'bg-blue-600 border-blue-500 text-white shadow shadow-blue-600/30' : 'bg-[#111827] border-slate-800 text-slate-400'
@@ -1203,7 +1545,6 @@
       document.getElementById('badgeNewSection').textContent = `${todayNew.length}건`;
       document.getElementById('badgeReviewSection').textContent = `${todayRev.length}건`;
 
-      // Overdue Card
       const ovWrap = document.getElementById('overdueContainer');
       if (overdue.length > 0) {
         ovWrap.classList.remove('hidden');
@@ -1230,17 +1571,14 @@
         ovWrap.innerHTML = '';
       }
 
-      // Today New List
       document.getElementById('todayNewList').innerHTML = todayNew.length
         ? todayNew.map(c => renderThumbTaskCard(c, false)).join('')
         : `<div class="py-8 text-center text-xs text-slate-500 bg-[#111827] rounded-2xl border border-dashed border-slate-800">오늘 예정된 신규 진도가 없습니다 🎉</div>`;
 
-      // Today Review List
       document.getElementById('todayReviewList').innerHTML = todayRev.length
         ? todayRev.map(c => renderThumbTaskCard(c, false)).join('')
         : `<div class="py-8 text-center text-xs text-slate-500 bg-[#111827] rounded-2xl border border-dashed border-slate-800">오늘 예정된 복습 일정이 없습니다 ✨</div>`;
 
-      // Today Completed Accordion
       const doneItems = [];
       state.chapters.forEach(c => {
         c.completionHistory.forEach((h, hIdx) => {
@@ -1282,7 +1620,6 @@
 
       return `
         <div class="rounded-2xl border ${borderCls} p-4 space-y-3 shadow-sm">
-          <!-- Tap area to open Quick Reschedule & Memo Bottom Sheet -->
           <div onclick="openTaskActionSheet('${chap.id}')" class="flex items-start justify-between gap-2 cursor-pointer">
             <div class="space-y-1.5 min-w-0">
               <div class="flex flex-wrap items-center gap-1.5">
@@ -1298,7 +1635,6 @@
             <button onclick="event.stopPropagation(); openTaskActionSheet('${chap.id}')" class="w-9 h-9 rounded-xl bg-slate-800/80 text-slate-300 flex items-center justify-center text-sm shrink-0 active:scale-95" aria-label="일정 및 메모">⋯</button>
           </div>
 
-          <!-- Large Thumb-Friendly Action Buttons (min-h 46px) -->
           ${chap.taskType === 'new' ? `
             <div class="grid grid-cols-12 gap-2 pt-0.5">
               <button onclick="completeNewChapter('${chap.id}')" class="col-span-8 min-h-[46px] rounded-xl bg-blue-600 hover:bg-blue-500 active:scale-95 text-xs sm:text-sm font-extrabold text-white shadow-lg shadow-blue-600/20 transition-all flex items-center justify-center gap-1.5">
@@ -1402,7 +1738,6 @@
               <span class="text-[11px] font-bold w-5 h-5 flex items-center justify-center rounded-full ${isToday ? 'bg-blue-600 text-white' : 'text-slate-300'}">${d.dayNum}</span>
               ${items.length ? `<span class="text-[10px] font-extrabold text-slate-400">${items.length}</span>` : ''}
             </div>
-            <!-- Color Dots for clean mobile view -->
             <div class="flex flex-wrap items-center gap-1 mt-1">
               ${ovCnt ? `<span class="w-2 h-2 rounded-full bg-rose-500" title="밀림 ${ovCnt}"></span>` : ''}
               ${newCnt ? `<span class="w-2 h-2 rounded-full bg-blue-500" title="신규 ${newCnt}"></span>` : ''}
@@ -1474,7 +1809,6 @@
         dailyCounts[h.date] = (dailyCounts[h.date] || 0) + 1;
       }));
 
-      // Calculate Streak (consecutive days with >= 1 completion or study time)
       let streak = 0;
       let cursor = today;
       const hasActivity = d => (dailyCounts[d] || 0) > 0 || (Number(state.studyLogs[d]) || 0) > 0;
@@ -1486,7 +1820,6 @@
 
       document.getElementById('streakBadge').textContent = `🔥 ${streak}일 연속`;
 
-      // Render 8-Week (56 days) Heatmap
       const cells = [];
       for (let i = 55; i >= 0; i--) {
         const dStr = addDays(today, -i);
@@ -1523,7 +1856,6 @@
         </div>
       `;
 
-      // Weak Chapters
       const weak = state.chapters
         .map(c => ({ ...c, score: c.xCount * 2 + c.triCount }))
         .filter(c => c.score > 0)
@@ -1550,7 +1882,6 @@
           }).join('')
         : `<div class="py-8 text-center text-xs text-slate-500">아직 X·△ 기록이 있는 취약 단원이 없습니다 👍</div>`;
 
-      // Subject Progress Grid
       document.getElementById('subjectProgressGrid').innerHTML = state.subjects.map(sub => {
         const chaps = state.chapters.filter(c => c.subjectId === sub.id);
         const d1 = chaps.filter(c => c.roundCount >= 1).length;
@@ -1582,6 +1913,7 @@
     // 9. TAB 4: 설정
     // =========================================================================
     function renderSettingsTab() {
+      renderCloudUI();
       document.getElementById('setExamTitle').value = state.exam.title;
       document.getElementById('setExamDDay').value = state.exam.dDay;
 
@@ -1692,7 +2024,6 @@
           <button onclick="deleteChapter('${c.id}'); closeBottomSheet();" class="px-2.5 py-1 rounded-lg bg-rose-500/15 text-[11px] font-extrabold text-rose-400 active:scale-95 shrink-0">단원 삭제</button>
         </div>
 
-        <!-- One-Touch Reschedule Buttons -->
         <div class="space-y-2">
           <label class="block text-[11px] font-bold text-slate-400">원터치 일정 이동</label>
           <div class="grid grid-cols-3 gap-2">
@@ -1702,7 +2033,6 @@
           </div>
         </div>
 
-        <!-- Edit Details & Memo -->
         <div class="space-y-2.5 pt-2 border-t border-slate-800">
           <div>
             <label class="block text-[11px] text-slate-400 mb-1">단원명</label>
@@ -1731,7 +2061,6 @@
           </div>
         </div>
 
-        <!-- Thumb-zone Confirm / Close -->
         <div class="grid grid-cols-2 gap-2.5 pt-1">
           <button onclick="closeBottomSheet()" class="min-h-[48px] rounded-2xl bg-slate-800 text-xs font-bold text-slate-300 active:scale-95">닫기</button>
           <button onclick="saveTaskActionSheet('${c.id}')" class="min-h-[48px] rounded-2xl bg-blue-600 text-xs font-extrabold text-white active:scale-95">저장하기</button>
@@ -1824,7 +2153,7 @@
       const subId = document.getElementById('settingsChapterSubjectSelect').value;
       const sub = getSubject(subId);
       openBottomSheet(`
-        <h3 class="text-base font-extrabold text-white">${sub.name} · 개별 단원 추가</h3>
+        <h3 class="text-base font-extrabold text-white">${escapeHtml(sub.name)} · 개별 단원 추가</h3>
         <div class="space-y-3">
           <input id="shNewTitle" type="text" placeholder="단원명 (예: 제5장 유형자산)" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white" />
           <div class="grid grid-cols-2 gap-2">
@@ -1859,14 +2188,14 @@
       saveState();
       closeBottomSheet();
       renderAll();
-      showToast(`'${title}' 단원이 추가되었습니다.`, 'emerald');
+      showToast(`'${escapeHtml(title)}' 단원이 추가되었습니다.`, 'emerald');
     }
 
     function openBulkImportSheet() {
       const subId = document.getElementById('settingsChapterSubjectSelect').value;
       const sub = getSubject(subId);
       openBottomSheet(`
-        <h3 class="text-base font-extrabold text-white">${sub.name} · 줄바꿈 일괄 등록</h3>
+        <h3 class="text-base font-extrabold text-white">${escapeHtml(sub.name)} · 줄바꿈 일괄 등록</h3>
         <p class="text-[11px] text-slate-400">줄바꿈으로 여러 단원을 붙여넣으세요. (형식: 단원명 | 상/중/하 | 메모)</p>
         <textarea id="shBulkText" rows="5" placeholder="현금및현금성자산 | 상 | 은행계정조정표&#10;재고자산&#10;유형자산" class="w-full bg-slate-900 border border-slate-700 rounded-xl p-3 text-xs text-white"></textarea>
         <div class="grid grid-cols-2 gap-2.5 pt-1">
@@ -1944,7 +2273,7 @@
       saveState();
       closeBottomSheet();
       renderAll();
-      showToast(`'${name}' 과목이 저장되었습니다.`, 'emerald');
+      showToast(`'${escapeHtml(name)}' 과목이 저장되었습니다.`, 'emerald');
     }
 
     function openConfirmDeleteSubjectSheet(subId) {
@@ -2072,6 +2401,7 @@
     // =========================================================================
     window.addEventListener('DOMContentLoaded', () => {
       initPwaEnvironment();
+      initFirebaseSync();
       switchTab('today');
     });
   </script>
