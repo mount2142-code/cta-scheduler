@@ -1,871 +1,577 @@
 <!DOCTYPE html>
-<html lang="ko" class="dark">
+<html lang="ko">
 <head>
-  <!-- CTA 세무사 진도 & 자동 복습 스케줄러 (Firebase 실시간 클라우드 동기화 지원) -->
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="CTA 스케줄러" />
-  <meta name="mobile-web-app-capable" content="yes" />
-  <meta name="theme-color" content="#0b1120" />
-  <title>CTA 스케줄러 · 세무사 진도 & 복습</title>
-  <!-- Tailwind CSS CDN -->
-  <script src="https://cdn.tailwindcss.com"></script>
-  <!-- Firebase Compat SDK (Auth + Firestore) -->
-  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-  <!-- Google Fonts: Inter & Noto Sans KR -->
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <script>
-    tailwind.config = {
-      darkMode: 'class',
-      theme: {
-        extend: {
-          fontFamily: {
-            sans: ['Inter', 'Noto Sans KR', 'sans-serif'],
-          }
-        }
-      }
-    };
-  </script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>세무사(CTA) 수험 진도 · 회독 스케줄러</title>
   <style>
     :root {
-      --sat: env(safe-area-inset-top, 0px);
-      --sab: env(safe-area-inset-bottom, 0px);
+      --bg: #0f172a;
+      --card: #1e293b;
+      --card-2: #273549;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-2: #0284c7;
+      --green: #22c55e;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --border: #334155;
     }
-    html, body {
-      font-family: 'Inter', 'Noto Sans KR', sans-serif;
-      background-color: #0b1120;
-      color: #f1f5f9;
-      overscroll-behavior-y: none;
-      -webkit-tap-highlight-color: transparent;
-      touch-action: manipulation;
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Malgun Gothic", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      padding: 16px;
+      max-width: 960px;
+      margin: 0 auto;
     }
-    button, a, input, select, textarea, [role="button"] {
-      touch-action: manipulation;
-      -webkit-tap-highlight-color: transparent;
+    header {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px;
+      margin-bottom: 16px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
     }
-    /* Safe Area Utilities */
-    .pt-safe { padding-top: calc(0.75rem + var(--sat)); }
-    .pb-safe { padding-bottom: calc(0.5rem + var(--sab)); }
-    .pb-main-safe { padding-bottom: calc(5.75rem + var(--sab)); }
-    .bottom-toast-safe { bottom: calc(4.75rem + var(--sab)); }
+    h1 { font-size: 1.25rem; font-weight: 700; }
+    .sub { font-size: 0.85rem; color: var(--muted); margin-top: 2px; }
+    .dday-wrap { display: flex; gap: 10px; flex-wrap: wrap; }
+    .dday-box {
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 14px;
+      text-align: center;
+      min-width: 115px;
+    }
+    .dday-label { font-size: 0.75rem; color: var(--muted); }
+    .dday-val { font-size: 1.15rem; font-weight: 800; color: var(--accent); }
 
-    /* Custom Scrollbar */
-    ::-webkit-scrollbar { width: 5px; height: 5px; }
-    ::-webkit-scrollbar-track { background: #0f172a; }
-    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 9999px; }
-    .no-scrollbar::-webkit-scrollbar { display: none; }
-    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    .grid-top {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+      margin-bottom: 16px;
+    }
+    @media (max-width: 680px) {
+      .grid-top { grid-template-columns: 1fr; }
+    }
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+    }
+    .panel-title {
+      font-size: 0.95rem;
+      font-weight: 700;
+      margin-bottom: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .progress-bar {
+      width: 100%;
+      height: 10px;
+      background: var(--bg);
+      border-radius: 999px;
+      overflow: hidden;
+      margin: 8px 0 12px;
+    }
+    .progress-fill {
+      height: 100%;
+      background: linear-gradient(90deg, var(--accent-2), var(--accent));
+      width: 0%;
+      transition: width 0.25s ease;
+    }
+    .stats-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+    .today-form {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    input, select, button {
+      font-family: inherit;
+      font-size: 0.9rem;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      padding: 8px 10px;
+      background: var(--bg);
+      color: var(--text);
+    }
+    input:focus, select:focus { outline: 1px solid var(--accent); }
+    button {
+      cursor: pointer;
+      background: var(--card-2);
+      font-weight: 600;
+      transition: opacity 0.15s;
+    }
+    button:hover { opacity: 0.9; }
+    .btn-primary {
+      background: var(--accent-2);
+      border-color: var(--accent-2);
+      color: #fff;
+    }
+    .btn-sm { padding: 4px 8px; font-size: 0.8rem; }
+    .btn-danger { color: #fca5a5; border-color: #7f1d1d; }
 
-    /* Drag Over Highlight (PC Calendar) */
-    .drag-over {
-      outline: 2px dashed #3b82f6 !important;
-      background-color: rgba(59, 130, 246, 0.14) !important;
+    .todo-list { list-style: none; display: flex; flex-direction: column; gap: 6px; max-height: 190px; overflow-y: auto; }
+    .todo-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: var(--card-2);
+      padding: 7px 10px;
+      border-radius: 8px;
+      font-size: 0.88rem;
+    }
+    .todo-item.done span { text-decoration: line-through; color: var(--muted); }
+    .todo-left { display: flex; align-items: center; gap: 8px; flex: 1; cursor: pointer; }
+
+    .tabs {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+    }
+    .tab {
+      padding: 7px 12px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      background: var(--card);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .tab.active {
+      background: var(--accent-2);
+      color: #fff;
+      border-color: var(--accent-2);
     }
 
-    /* Bottom Sheet Transition */
-    #sheetBackdrop {
-      transition: opacity 0.22s ease;
+    .add-topic-bar {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
     }
-    #sheetPanel {
-      transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
-      padding-bottom: calc(1.25rem + var(--sab));
+    .add-topic-bar input[type="text"] { flex: 1; min-width: 180px; }
+
+    .topic-list { display: flex; flex-direction: column; gap: 8px; }
+    .topic-card {
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
     }
-    .sheet-hidden #sheetBackdrop { opacity: 0; pointer-events: none; }
-    .sheet-hidden #sheetPanel { transform: translateY(100%); }
+    .topic-card.completed { border-left: 4px solid var(--green); }
+    .topic-info { flex: 1; min-width: 200px; }
+    .topic-name { font-weight: 600; font-size: 0.95rem; }
+    .topic-meta { font-size: 0.78rem; color: var(--muted); margin-top: 2px; }
+    .topic-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .badge {
+      padding: 3px 8px;
+      border-radius: 6px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      background: #0f172a;
+      color: var(--amber);
+    }
+    .badge.done { color: var(--green); }
+
+    footer {
+      margin-top: 18px;
+      padding: 14px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+    .footer-btns { display: flex; gap: 8px; flex-wrap: wrap; }
   </style>
 </head>
-<body class="min-h-screen bg-[#0b1120] text-slate-100 pb-main-safe md:pb-12 selection:bg-blue-500/30 selection:text-blue-200">
-
-  <!-- ==================== TOP COMPACT STICKY HEADER ==================== -->
-  <header class="sticky top-0 z-30 bg-[#0b1120]/92 backdrop-blur-lg border-b border-slate-800/90 pt-safe pb-2.5 px-4">
-    <div class="max-w-5xl mx-auto space-y-2">
-      <div class="flex items-center justify-between gap-2.5">
-        <!-- Brand & D-Day -->
-        <div class="flex items-center gap-2.5 min-w-0">
-          <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-500 to-emerald-500 flex items-center justify-center text-white font-extrabold text-xs shadow-lg shadow-blue-500/20 shrink-0">
-            CTA
-          </div>
-          <div class="min-w-0">
-            <div class="flex items-center gap-1.5">
-              <h1 id="headerExamTitle" class="text-sm sm:text-base font-extrabold text-white truncate">세무사(CTA) 1차 시험</h1>
-              <span id="headerDDayBadge" class="px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-rose-500/15 text-rose-400 border border-rose-500/30 shrink-0 tabular-nums">D-0</span>
-            </div>
-            <p id="headerTodayText" class="text-[11px] text-slate-400 font-medium truncate">오늘 날짜</p>
-          </div>
-        </div>
-
-        <!-- Desktop Navigation -->
-        <nav class="hidden md:flex items-center gap-1 bg-slate-900/90 p-1 rounded-xl border border-slate-800">
-          <button onclick="switchTab('today')" data-nav="today" class="nav-btn px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all">오늘</button>
-          <button onclick="switchTab('calendar')" data-nav="calendar" class="nav-btn px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all">캘린더</button>
-          <button onclick="switchTab('analytics')" data-nav="analytics" class="nav-btn px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all">통계</button>
-          <button onclick="switchTab('settings')" data-nav="settings" class="nav-btn px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all">설정</button>
-        </nav>
-
-        <!-- Cloud Sync Pill, Timer Pill & Remaining Badge -->
-        <div class="flex items-center gap-2 shrink-0">
-          <!-- Cloud Sync Status Pill -->
-          <button id="headerCloudBtn" onclick="openCloudSyncSheet()" class="px-2.5 py-1.5 rounded-xl bg-slate-900 border border-slate-700/80 hover:border-blue-500/50 active:scale-95 text-[11px] font-bold text-slate-300 flex items-center gap-1.5 transition-all" title="클라우드 동기화">
-            <span id="headerCloudDot" class="w-2 h-2 rounded-full bg-slate-500"></span>
-            <span id="headerCloudText" class="hidden sm:inline">오프라인</span>
-          </button>
-
-          <!-- Live Timer Pill (Visible when running) -->
-          <button id="headerTimerPill" onclick="switchTab('today')" class="hidden px-2.5 py-1 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-[11px] font-extrabold text-emerald-300 tabular-nums items-center gap-1.5 animate-pulse">
-            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-            <span id="headerTimerText">00:00:00</span>
-          </button>
-
-          <div class="text-right">
-            <div class="text-[10px] text-slate-400 font-semibold">오늘 남은 할 일</div>
-            <div id="headerRemainingCount" class="text-sm font-extrabold text-blue-400 tabular-nums">0건</div>
-          </div>
-        </div>
+<body>
+  <header>
+    <div>
+      <h1>세무사(CTA) 수험 진도 · 회독 플래너</h1>
+      <div class="sub" id="todayText">오늘 날짜 불러오는 중...</div>
+    </div>
+    <div class="dday-wrap">
+      <div class="dday-box">
+        <div class="dday-label">1차 시험 (27.04.24)</div>
+        <div class="dday-val" id="dday1">-</div>
       </div>
-
-      <!-- Compact Today Progress Bar -->
-      <div class="flex items-center gap-2.5">
-        <div class="flex-1 h-1.5 bg-slate-800/90 rounded-full overflow-hidden">
-          <div id="headerProgressBar" class="h-full bg-gradient-to-r from-blue-500 to-emerald-400 transition-all duration-500 rounded-full" style="width: 0%"></div>
-        </div>
-        <span id="headerProgressPct" class="text-[11px] font-extrabold text-emerald-400 tabular-nums shrink-0">0%</span>
+      <div class="dday-box">
+        <div class="dday-label">2차 시험 (27.07.17)</div>
+        <div class="dday-val" id="dday2">-</div>
       </div>
     </div>
   </header>
 
-  <!-- ==================== PWA INSTALL MINI BANNER (Non-Standalone Only) ==================== -->
-  <div id="pwaInstallBanner" class="hidden max-w-5xl mx-auto px-4 pt-3">
-    <div class="bg-blue-950/50 border border-blue-500/35 rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2.5">
-      <div class="flex items-center gap-2.5 min-w-0">
-        <span class="text-lg shrink-0">📲</span>
-        <div class="min-w-0">
-          <div class="text-xs font-extrabold text-blue-200 truncate">홈 화면에 추가해 전체화면 앱으로 쓰기</div>
-          <div class="text-[11px] text-blue-300/80 truncate">주소창 없이 네이티브 앱처럼 빠르게 실행됩니다.</div>
-        </div>
+  <section class="grid-top">
+    <div class="panel">
+      <div class="panel-title">
+        <span>전체 진도 현황</span>
+        <span id="overallPct" style="color: var(--accent);">0%</span>
       </div>
-      <div class="flex items-center gap-1.5 shrink-0">
-        <button onclick="openPwaGuideSheet()" class="px-2.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 active:scale-95 text-[11px] font-extrabold text-white transition-all">설치 방법</button>
-        <button onclick="dismissPwaBanner()" class="w-7 h-7 rounded-xl bg-slate-800/80 text-slate-400 hover:text-white text-xs font-bold flex items-center justify-center" aria-label="닫기">✕</button>
+      <div class="progress-bar"><div class="progress-fill" id="overallBar"></div></div>
+      <div class="stats-row">
+        <span id="overallCount">완료 0 / 전체 0 단원</span>
+        <span id="totalReviews">누적 회독 0회</span>
       </div>
     </div>
-  </div>
 
-  <!-- ==================== MAIN CONTENT ==================== -->
-  <main class="max-w-5xl mx-auto px-4 pt-3.5">
-
-    <!-- ==================== TAB 1: 오늘 할 일 ==================== -->
-    <section id="tab-today" class="tab-section space-y-4">
-      <!-- Compact Study Stopwatch & Daily Goal Bar -->
-      <div class="bg-[#111827] border border-slate-800 rounded-2xl p-3.5 space-y-2.5">
-        <div class="flex items-center justify-between gap-3">
-          <div class="min-w-0">
-            <div class="flex items-center gap-1.5">
-              <span class="text-xs">⏱️</span>
-              <span class="text-[11px] font-bold text-slate-400">오늘 순공 시간</span>
-              <span id="timerGoalBadge" class="px-1.5 py-0.5 rounded bg-slate-800 text-[10px] font-bold text-slate-300 tabular-nums">목표 8h</span>
-            </div>
-            <div class="flex items-baseline gap-2 mt-0.5">
-              <span id="timerDisplay" class="text-xl sm:text-2xl font-extrabold text-white tracking-tight tabular-nums">00:00:00</span>
-              <span id="timerGoalPct" class="text-xs font-extrabold text-emerald-400 tabular-nums">0%</span>
-            </div>
-          </div>
-          <div class="flex items-center gap-1.5 shrink-0">
-            <button id="timerToggleBtn" onclick="toggleStudyTimer()" class="min-h-[42px] px-4 rounded-xl bg-blue-600 hover:bg-blue-500 active:scale-95 text-xs font-extrabold text-white shadow-lg shadow-blue-600/20 transition-all flex items-center gap-1.5">
-              ▶ 시작
-            </button>
-            <button onclick="openTimerEditSheet()" class="min-h-[42px] w-10 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-xs font-bold text-slate-300 flex items-center justify-center" title="시간 직접 수정">✎</button>
-          </div>
-        </div>
-        <div class="w-full h-1.5 bg-slate-900 rounded-full overflow-hidden">
-          <div id="timerProgressBar" class="h-full bg-gradient-to-r from-blue-500 to-emerald-400 rounded-full transition-all duration-500" style="width: 0%"></div>
-        </div>
+    <div class="panel">
+      <div class="panel-title">
+        <span>오늘의 학습 체크리스트</span>
+        <button class="btn-sm" onclick="clearDoneTodos()">완료 비우기</button>
       </div>
-
-      <!-- Horizontal Subject Filter Chips + Quick Add -->
-      <div class="flex items-center gap-2">
-        <div id="todaySubjectFilters" class="flex-1 flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5">
-          <!-- Rendered by JS -->
-        </div>
-        <button onclick="openQuickAddChapterSheet(getTodayStr())" class="px-3 py-2 rounded-full bg-blue-600/20 border border-blue-500/40 text-blue-300 active:scale-95 text-xs font-extrabold shrink-0 transition-all">
-          + 추가
-        </button>
-      </div>
-
-      <!-- Overdue Auto-Redistribute Card -->
-      <div id="overdueContainer" class="hidden">
-        <!-- Rendered by JS -->
-      </div>
-
-      <!-- Today New Study & Review Sections -->
-      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <!-- 신규 진도 -->
-        <div class="space-y-2.5">
-          <div class="flex items-center justify-between px-1">
-            <div class="flex items-center gap-2">
-              <span class="w-2.5 h-2.5 rounded-full bg-blue-500 shadow shadow-blue-500/60"></span>
-              <h2 class="text-sm font-extrabold text-white">오늘의 신규 진도</h2>
-            </div>
-            <span id="badgeNewSection" class="text-xs font-extrabold text-blue-400 bg-blue-500/10 border border-blue-500/20 px-2.5 py-0.5 rounded-full">0건</span>
-          </div>
-          <div id="todayNewList" class="space-y-3">
-            <!-- Rendered by JS -->
-          </div>
-        </div>
-
-        <!-- 복습 일정 -->
-        <div class="space-y-2.5">
-          <div class="flex items-center justify-between px-1">
-            <div class="flex items-center gap-2">
-              <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 shadow shadow-emerald-500/60"></span>
-              <h2 class="text-sm font-extrabold text-white">오늘의 복습 일정</h2>
-            </div>
-            <span id="badgeReviewSection" class="text-xs font-extrabold text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-0.5 rounded-full">0건</span>
-          </div>
-          <div id="todayReviewList" class="space-y-3">
-            <!-- Rendered by JS -->
-          </div>
-        </div>
-      </div>
-
-      <!-- Today Completed Accordion -->
-      <details id="todayCompletedAccordion" class="group bg-[#111827] border border-slate-800 rounded-2xl overflow-hidden">
-        <summary class="px-4 py-3.5 cursor-pointer list-none flex items-center justify-between hover:bg-slate-800/30 transition-all">
-          <div class="flex items-center gap-2">
-            <span class="text-emerald-400 text-sm">✅</span>
-            <span class="text-xs sm:text-sm font-extrabold text-slate-200">오늘 완료한 항목</span>
-            <span id="todayCompletedCountBadge" class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 text-[11px] font-extrabold">0건</span>
-          </div>
-          <span class="text-xs text-slate-500 group-open:rotate-180 transition-transform">▼</span>
-        </summary>
-        <div id="todayCompletedList" class="px-4 pb-4 pt-1 border-t border-slate-800/80 space-y-2">
-          <!-- Rendered by JS -->
-        </div>
-      </details>
-    </section>
-
-    <!-- ==================== TAB 2: 캘린더 (월간/주간) ==================== -->
-    <section id="tab-calendar" class="tab-section hidden space-y-4">
-      <!-- Calendar Toolbar -->
-      <div class="bg-[#111827] border border-slate-800 rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2.5">
-        <div class="flex items-center gap-1.5">
-          <button onclick="navigateCalendar(-1)" class="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-xs font-bold text-slate-200 flex items-center justify-center">◀</button>
-          <h2 id="calendarTitle" class="text-sm font-extrabold text-white min-w-[110px] text-center tabular-nums">2026년 12월</h2>
-          <button onclick="navigateCalendar(1)" class="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-xs font-bold text-slate-200 flex items-center justify-center">▶</button>
-          <button onclick="goCalendarToday()" class="px-3 h-9 rounded-xl bg-blue-500/15 border border-blue-500/30 text-xs font-extrabold text-blue-400 active:scale-95">오늘</button>
-        </div>
-
-        <div class="flex items-center gap-2">
-          <div class="flex items-center bg-slate-900 p-1 rounded-xl border border-slate-800">
-            <button onclick="setCalendarView('month')" id="btnCalMonth" class="px-3 py-1.5 rounded-lg text-xs font-bold transition-all">월간</button>
-            <button onclick="setCalendarView('week')" id="btnCalWeek" class="px-3 py-1.5 rounded-lg text-xs font-bold transition-all">주간</button>
-          </div>
-        </div>
-      </div>
-
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        <!-- Calendar Grid -->
-        <div class="lg:col-span-7 bg-[#111827] border border-slate-800 rounded-2xl p-3 space-y-2">
-          <div class="flex items-center justify-between px-1 pb-1">
-            <div class="flex items-center gap-3 text-[11px] font-semibold text-slate-400">
-              <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-blue-500"></span>신규</span>
-              <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-emerald-500"></span>복습</span>
-              <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-rose-500"></span>밀림</span>
-            </div>
-            <span class="text-[10px] text-slate-500 hidden sm:inline">PC: 드래그 이동 지원</span>
-          </div>
-          <div class="grid grid-cols-7 gap-1 text-center text-[11px] font-bold text-slate-400">
-            <div class="text-rose-400">일</div><div>월</div><div>화</div><div>수</div><div>목</div><div>금</div><div class="text-blue-400">토</div>
-          </div>
-          <div id="calendarGrid" class="grid grid-cols-7 gap-1.5">
-            <!-- Rendered by JS -->
-          </div>
-        </div>
-
-        <!-- Selected Date Schedule Panel -->
-        <div class="lg:col-span-5 bg-[#111827] border border-slate-800 rounded-2xl p-4 space-y-3 h-fit">
-          <div class="flex items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
-            <div class="min-w-0">
-              <h3 id="selectedDateHeading" class="text-sm font-extrabold text-white truncate">선택된 날짜</h3>
-              <p id="selectedDateSub" class="text-[11px] text-slate-400">일정 0건</p>
-            </div>
-            <div class="flex items-center gap-1.5 shrink-0">
-              <span id="selectedDateHoursBadge" class="px-2 py-1 rounded-lg bg-slate-800 text-[11px] font-bold text-slate-300">가용 8h</span>
-              <button onclick="openQuickAddChapterSheet(selectedCalDate)" class="px-2.5 py-1 rounded-lg bg-blue-600/20 border border-blue-500/40 text-[11px] font-extrabold text-blue-300 active:scale-95">+ 추가</button>
-            </div>
-          </div>
-          <div id="selectedDateTasks" class="space-y-2.5 max-h-[500px] overflow-y-auto pr-0.5">
-            <!-- Rendered by JS -->
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- ==================== TAB 3: 통계 / 취약 단원 ==================== -->
-    <section id="tab-analytics" class="tab-section hidden space-y-5">
-      <!-- KPI Grid -->
-      <div id="analyticsKPIs" class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <!-- Rendered by JS -->
-      </div>
-
-      <!-- Study Streak & 8-Week Heatmap Card -->
-      <div class="bg-[#111827] border border-slate-800 rounded-2xl p-4 space-y-3">
-        <div class="flex items-center justify-between gap-2">
-          <div>
-            <h2 class="text-sm font-extrabold text-white">학습 잔디 (최근 8주)</h2>
-            <p id="heatmapTooltip" class="text-[11px] text-slate-400 mt-0.5">칸을 누르면 날짜별 완료 건수와 순공 시간이 표시됩니다.</p>
-          </div>
-          <span id="streakBadge" class="px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-500/35 text-amber-300 text-xs font-extrabold shrink-0">🔥 0일 연속</span>
-        </div>
-        <div id="studyHeatmapGrid" class="grid gap-1 sm:gap-1.5" style="grid-template-columns: repeat(14, minmax(0, 1fr));">
-          <!-- Rendered by JS -->
-        </div>
-        <div class="flex items-center justify-end gap-1.5 text-[10px] text-slate-500">
-          <span>적음</span>
-          <span class="w-3 h-3 rounded bg-slate-800/90"></span>
-          <span class="w-3 h-3 rounded bg-emerald-900"></span>
-          <span class="w-3 h-3 rounded bg-emerald-700"></span>
-          <span class="w-3 h-3 rounded bg-emerald-500"></span>
-          <span class="w-3 h-3 rounded bg-emerald-400"></span>
-          <span>많음</span>
-        </div>
-      </div>
-
-      <!-- Weak Chapters (취약 단원 모아보기) -->
-      <div class="bg-[#111827] border border-slate-800 rounded-2xl p-4 space-y-3">
-        <div class="flex items-center justify-between border-b border-slate-800 pb-2.5">
-          <div>
-            <h2 class="text-sm font-extrabold text-white">취약 단원 모아보기 (X · △ 누적)</h2>
-            <p class="text-[11px] text-slate-400">버튼을 눌러 오늘 복습 리스트에 바로 추가할 수 있습니다.</p>
-          </div>
-          <span class="px-2.5 py-0.5 rounded-full bg-rose-500/15 text-rose-400 text-[11px] font-extrabold shrink-0">집중 공략</span>
-        </div>
-        <div id="weakChaptersList" class="space-y-2.5">
-          <!-- Rendered by JS -->
-        </div>
-      </div>
-
-      <!-- Subject Progress Cards -->
-      <div class="space-y-2.5">
-        <h2 class="text-sm font-extrabold text-white px-1">과목별 회독 진도율</h2>
-        <div id="subjectProgressGrid" class="grid grid-cols-1 md:grid-cols-2 gap-3">
-          <!-- Rendered by JS -->
-        </div>
-      </div>
-    </section>
-
-    <!-- ==================== TAB 4: 설정 ==================== -->
-    <section id="tab-settings" class="tab-section hidden space-y-4">
-      <!-- Firebase Cloud Sync Card -->
-      <div id="settingsCloudCard" class="bg-gradient-to-r from-indigo-950/60 to-blue-950/50 border border-indigo-500/35 rounded-2xl p-4 space-y-3">
-        <!-- Rendered by JS -->
-      </div>
-
-      <!-- PWA Install Guide Card -->
-      <div class="bg-gradient-to-r from-blue-950/60 to-emerald-950/50 border border-blue-500/30 rounded-2xl p-4 flex items-center justify-between gap-3">
-        <div>
-          <h2 class="text-sm font-extrabold text-white">📱 홈 화면에 앱으로 추가 (PWA)</h2>
-          <p class="text-[11px] text-slate-300 mt-0.5">iOS 사파리 · 안드로이드 크롬 전체화면 설치 가이드</p>
-        </div>
-        <button onclick="openPwaGuideSheet()" class="px-3.5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 active:scale-95 text-xs font-extrabold text-white shrink-0 transition-all">가이드 보기</button>
-      </div>
-
-      <!-- D-Day & Weekday Hours -->
-      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div class="bg-[#111827] border border-slate-800 rounded-2xl p-4 space-y-3">
-          <h2 class="text-sm font-extrabold text-white">시험 D-Day 설정</h2>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            <div>
-              <label class="block text-[11px] text-slate-400 mb-1">시험명</label>
-              <input id="setExamTitle" type="text" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-blue-500" />
-            </div>
-            <div>
-              <label class="block text-[11px] text-slate-400 mb-1">목표 시험일</label>
-              <input id="setExamDDay" type="date" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-blue-500" />
-            </div>
-          </div>
-          <button onclick="saveExamSettings()" class="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 active:scale-95 text-xs font-extrabold text-white transition-all">시험 설정 저장</button>
-        </div>
-
-        <div class="bg-[#111827] border border-slate-800 rounded-2xl p-4 space-y-3">
-          <div>
-            <h2 class="text-sm font-extrabold text-white">요일별 공부 시간 & 자동 배분</h2>
-            <p class="text-[11px] text-slate-400">0시간 요일은 휴식일로 자동 배분에서 제외됩니다.</p>
-          </div>
-          <div class="grid grid-cols-7 gap-1.5" id="weekdayHoursInputs">
-            <!-- Rendered by JS -->
-          </div>
-          <div class="grid grid-cols-2 gap-2">
-            <button onclick="saveWeekdayHours()" class="py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-xs font-bold text-slate-200 transition-all">시간만 저장</button>
-            <button onclick="runAutoScheduleAll()" class="py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-emerald-600 active:scale-95 text-xs font-extrabold text-white shadow-lg shadow-blue-500/20 transition-all">✨ 자동 계획표 배분</button>
-          </div>
-        </div>
-      </div>
-
-      <!-- Subject Management -->
-      <div class="bg-[#111827] border border-slate-800 rounded-2xl p-4 space-y-3">
-        <div class="flex items-center justify-between gap-2">
-          <div>
-            <h2 class="text-sm font-extrabold text-white">과목 및 복습 주기 관리</h2>
-            <p class="text-[11px] text-slate-400">과목별 완독 목표일과 복습 주기(일) 커스텀</p>
-          </div>
-          <button onclick="openSubjectSheet(null)" class="px-3.5 py-2 rounded-xl bg-blue-600 active:scale-95 text-xs font-extrabold text-white shrink-0">+ 과목 추가</button>
-        </div>
-        <div id="settingsSubjectList" class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-          <!-- Rendered by JS -->
-        </div>
-      </div>
-
-      <!-- Chapter Management -->
-      <div class="bg-[#111827] border border-slate-800 rounded-2xl p-4 space-y-3">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-          <div>
-            <h2 class="text-sm font-extrabold text-white">단원 관리 (개별 / 일괄 복붙)</h2>
-            <p class="text-[11px] text-slate-400">과목 선택 후 단원을 추가하거나 일괄 등록하세요.</p>
-          </div>
-          <select id="settingsChapterSubjectSelect" onchange="renderSettingsChapters()" class="bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs font-bold text-white focus:outline-none focus:border-blue-500">
-            <!-- Populated by JS -->
-          </select>
-        </div>
-
-        <div class="grid grid-cols-2 gap-2">
-          <button onclick="openAddChapterSheet()" class="py-2.5 rounded-xl bg-blue-600/20 border border-blue-500/40 text-blue-300 active:scale-95 text-xs font-extrabold">+ 개별 단원 추가</button>
-          <button onclick="openBulkImportSheet()" class="py-2.5 rounded-xl bg-emerald-600/20 border border-emerald-500/40 text-emerald-300 active:scale-95 text-xs font-extrabold">📋 줄바꿈 일괄 등록</button>
-        </div>
-
-        <div class="flex items-center gap-2">
-          <input id="settingsChapSearch" type="text" oninput="renderSettingsChapters()" placeholder="단원 검색..." class="flex-1 bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-blue-500" />
-          <button onclick="runAutoScheduleForSelectedSubject()" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-blue-400 shrink-0">이 과목 배분</button>
-        </div>
-
-        <div id="settingsChapterList" class="space-y-1.5 max-h-72 overflow-y-auto pr-0.5">
-          <!-- Rendered by JS -->
-        </div>
-      </div>
-
-      <!-- Backup & Restore (File + Mobile Text Copy/Paste) -->
-      <div class="bg-[#111827] border border-slate-800 rounded-2xl p-4 space-y-3">
-        <div class="flex items-center justify-between">
-          <div>
-            <h2 class="text-sm font-extrabold text-white">데이터 백업 및 복원 (수동)</h2>
-            <p class="text-[11px] text-slate-400">클라우드 외에 파일이나 텍스트로 따로 보관할 때 사용하세요.</p>
-          </div>
-          <span class="px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 text-[10px] font-bold shrink-0">자동 저장 중</span>
-        </div>
-
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
-          <button onclick="exportJSONFile()" class="py-2.5 px-2 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-xs font-bold text-slate-100">⬇️ 파일 백업</button>
-          <label class="py-2.5 px-2 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-xs font-bold text-slate-100 text-center cursor-pointer">
-            ⬆️ 파일 복원
-            <input type="file" accept=".json" onchange="importJSONFile(event)" class="hidden" />
-          </label>
-          <button onclick="copyJSONToClipboard()" class="py-2.5 px-2 rounded-xl bg-blue-500/15 border border-blue-500/30 active:scale-95 text-xs font-bold text-blue-300">📋 텍스트 복사</button>
-          <button onclick="openPasteRestoreSheet()" class="py-2.5 px-2 rounded-xl bg-emerald-500/15 border border-emerald-500/30 active:scale-95 text-xs font-bold text-emerald-300">📥 텍스트 복원</button>
-        </div>
-
-        <div class="grid grid-cols-2 gap-2 pt-1 border-t border-slate-800/80">
-          <button onclick="openConfirmResetSampleSheet()" class="py-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 active:scale-95 text-xs font-bold text-amber-400">🔄 샘플 데이터 초기화</button>
-          <button onclick="openConfirmClearChaptersSheet()" class="py-2.5 rounded-xl bg-rose-500/10 border border-rose-500/30 active:scale-95 text-xs font-bold text-rose-400">🗑️ 모든 단원 비우기</button>
-        </div>
-      </div>
-    </section>
-  </main>
-
-  <!-- ==================== MOBILE BOTTOM TAB BAR (Thumb-Optimized 60px+ Safe Area) ==================== -->
-  <nav class="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-[#0b1120]/95 backdrop-blur-lg border-t border-slate-800/90 px-2 pt-1.5 pb-safe">
-    <div class="grid grid-cols-4 gap-1">
-      <button onclick="switchTab('today')" data-nav="today" class="nav-btn-mobile min-h-[54px] flex flex-col items-center justify-center rounded-2xl text-[11px] font-bold transition-all active:scale-95">
-        <span class="text-lg leading-none mb-1">✅</span>오늘
-      </button>
-      <button onclick="switchTab('calendar')" data-nav="calendar" class="nav-btn-mobile min-h-[54px] flex flex-col items-center justify-center rounded-2xl text-[11px] font-bold transition-all active:scale-95">
-        <span class="text-lg leading-none mb-1">📅</span>캘린더
-      </button>
-      <button onclick="switchTab('analytics')" data-nav="analytics" class="nav-btn-mobile min-h-[54px] flex flex-col items-center justify-center rounded-2xl text-[11px] font-bold transition-all active:scale-95">
-        <span class="text-lg leading-none mb-1">📊</span>통계
-      </button>
-      <button onclick="switchTab('settings')" data-nav="settings" class="nav-btn-mobile min-h-[54px] flex flex-col items-center justify-center rounded-2xl text-[11px] font-bold transition-all active:scale-95">
-        <span class="text-lg leading-none mb-1">⚙️</span>설정
-      </button>
+      <form class="today-form" onsubmit="addTodo(event)">
+        <input type="text" id="todoInput" placeholder="예: 원가관리회계 표준원가 20문제 풀기" required style="flex:1;" />
+        <button type="submit" class="btn-primary">추가</button>
+      </form>
+      <ul class="todo-list" id="todoList"></ul>
     </div>
-  </nav>
+  </section>
 
-  <!-- ==================== BOTTOM SHEET MODAL SYSTEM ==================== -->
-  <div id="bottomSheetRoot" class="sheet-hidden fixed inset-0 z-50 flex items-end justify-center pointer-events-none">
-    <div id="sheetBackdrop" onclick="closeBottomSheet()" class="fixed inset-0 bg-black/70 backdrop-blur-xs pointer-events-auto"></div>
-    <div id="sheetPanel" class="relative z-10 w-full max-w-lg bg-[#111827] border-t border-x border-slate-700/80 rounded-t-3xl px-5 pt-3 shadow-2xl max-h-[88vh] overflow-y-auto pointer-events-auto">
-      <!-- Drag Handle Indicator -->
-      <div class="w-10 h-1.5 bg-slate-700 rounded-full mx-auto mb-3.5"></div>
-      <div id="sheetContent" class="space-y-4">
-        <!-- Dynamic Content -->
-      </div>
+  <section class="panel">
+    <div class="panel-title">
+      <span>과목별 단원 · 회독 관리</span>
+      <span id="subjectSummary" style="font-size:0.82rem; color:var(--muted);"></span>
     </div>
-  </div>
 
-  <!-- ==================== TOAST NOTIFICATION (Above Bottom Tab Bar) ==================== -->
-  <div id="toastContainer" class="fixed bottom-toast-safe md:bottom-6 left-4 right-4 md:left-auto md:right-6 md:w-96 z-40 space-y-2 pointer-events-none"></div>
+    <div class="tabs" id="subjectTabs"></div>
+
+    <form class="add-topic-bar" onsubmit="addTopic(event)">
+      <input type="text" id="topicInput" placeholder="새 단원 / 교재 챕터 입력 (예: 법인세법 - 익금과 익금불산입)" required />
+      <input type="text" id="memoInput" placeholder="메모/목표 (선택)" style="max-width: 180px;" />
+      <button type="submit" class="btn-primary">+ 단원 추가</button>
+    </form>
+
+    <div class="topic-list" id="topicList"></div>
+  </section>
+
+  <footer>
+    <span>로컬 자동 저장됨 (외부 서버 연결 없음 · 오프라인 즉시 실행)</span>
+    <div class="footer-btns">
+      <button class="btn-sm" onclick="exportData()">백업 파일 저장</button>
+      <button class="btn-sm" onclick="document.getElementById('importFile').click()">백업 불러오기</button>
+      <button class="btn-sm btn-danger" onclick="resetAll()">전체 초기화</button>
+      <input type="file" id="importFile" accept=".json" style="display:none" onchange="importData(event)" />
+    </div>
+  </footer>
 
   <script>
-    // =========================================================================
-    // 0. FIREBASE 설정 (여기에 본인 Firebase 콘솔에서 복사한 값을 붙여넣으세요!)
-    // =========================================================================
+    const STORAGE_KEY = "cta_scheduler_clean_v1";
 
-    // =========================================================================
-    // 1. PWA DYNAMIC ICON, MANIFEST & HAPTIC
-    // =========================================================================
-    function generatePwaIconDataUrl(size) {
-      const canvas = document.createElement('canvas');
-      canvas.width = size;
-      canvas.height = size;
-      const ctx = canvas.getContext('2d');
+    const DEFAULT_SUBJECTS = [
+      "재무회계",
+      "원가관리회계",
+      "세법개론",
+      "재정학",
+      "상법",
+      "2차 회계학1부",
+      "2차 회계학2부",
+      "2차 세법학1·2부"
+    ];
 
-      const grad = ctx.createLinearGradient(0, 0, size, size);
-      grad.addColorStop(0, '#0f172a');
-      grad.addColorStop(0.5, '#1e3a8a');
-      grad.addColorStop(1, '#065f46');
-
-      const r = size * 0.22;
-      ctx.beginPath();
-      ctx.moveTo(r, 0);
-      ctx.lineTo(size - r, 0);
-      ctx.quadraticCurveTo(size, 0, size, r);
-      ctx.lineTo(size, size - r);
-      ctx.quadraticCurveTo(size, size, size - r, size);
-      ctx.lineTo(r, size);
-      ctx.quadraticCurveTo(0, size, 0, size - r);
-      ctx.lineTo(0, r);
-      ctx.quadraticCurveTo(0, 0, r, 0);
-      ctx.closePath();
-      ctx.fillStyle = grad;
-      ctx.fill();
-
-      ctx.strokeStyle = 'rgba(255,255,255,0.18)';
-      ctx.lineWidth = Math.max(2, size * 0.02);
-      ctx.stroke();
-
-      ctx.fillStyle = '#ffffff';
-      ctx.font = `800 ${Math.round(size * 0.34)}px Inter, sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('CTA', size / 2, size * 0.45);
-
-      ctx.fillStyle = '#34d399';
-      ctx.font = `700 ${Math.round(size * 0.13)}px Inter, sans-serif`;
-      ctx.fillText('STUDY PRO', size / 2, size * 0.72);
-
-      return canvas.toDataURL('image/png');
-    }
-
-    function initPwaEnvironment() {
-      try {
-        const icon192 = generatePwaIconDataUrl(192);
-        const icon512 = generatePwaIconDataUrl(512);
-
-        const appleIcon = document.createElement('link');
-        appleIcon.rel = 'apple-touch-icon';
-        appleIcon.href = icon192;
-        document.head.appendChild(appleIcon);
-
-        const favicon = document.createElement('link');
-        favicon.rel = 'icon';
-        favicon.type = 'image/png';
-        favicon.href = icon192;
-        document.head.appendChild(favicon);
-
-        const manifestObj = {
-          name: 'CTA 세무사 진도 & 자동 복습 스케줄러',
-          short_name: 'CTA 스케줄러',
-          start_url: './',
-          display: 'standalone',
-          orientation: 'portrait',
-          background_color: '#0b1120',
-          theme_color: '#0b1120',
-          icons: [
-            { src: icon192, sizes: '192x192', type: 'image/png', purpose: 'any maskable' },
-            { src: icon512, sizes: '512x512', type: 'image/png', purpose: 'any maskable' }
-          ]
-        };
-        const blob = new Blob([JSON.stringify(manifestObj)], { type: 'application/manifest+json' });
-        const manifestLink = document.createElement('link');
-        manifestLink.rel = 'manifest';
-        manifestLink.href = URL.createObjectURL(blob);
-        document.head.appendChild(manifestLink);
-
-        const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
-        const dismissed = localStorage.getItem('cta_pwa_banner_dismissed') === '1';
-        if (!isStandalone && !dismissed) {
-          document.getElementById('pwaInstallBanner').classList.remove('hidden');
-        }
-      } catch (e) {
-        console.warn('PWA init skipped:', e);
-      }
-    }
-
-    function dismissPwaBanner() {
-      localStorage.setItem('cta_pwa_banner_dismissed', '1');
-      document.getElementById('pwaInstallBanner').classList.add('hidden');
-    }
-
-    function haptic(ms = 12) {
-      try {
-        if (navigator.vibrate) navigator.vibrate(ms);
-      } catch (_) {}
-    }
-
-    // =========================================================================
-    // 2. LOCAL DATE & SAFETY UTILITIES
-    // =========================================================================
-    function escapeHtml(str) {
-      return String(str ?? '')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#39;');
-    }
-    function formatLocalDate(d) {
-      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    }
-    function parseLocalDate(str) {
-      const [y, m, d] = str.split('-').map(Number);
-      return new Date(y, m - 1, d);
-    }
-    function getTodayStr() { return formatLocalDate(new Date()); }
-    function addDays(dateStr, days) {
-      const dt = parseLocalDate(dateStr);
-      dt.setDate(dt.getDate() + days);
-      return formatLocalDate(dt);
-    }
-    function diffDays(fromStr, toStr) {
-      return Math.round((parseLocalDate(toStr) - parseLocalDate(fromStr)) / 86400000);
-    }
-    const DAY_NAMES_KR = ['일', '월', '화', '수', '목', '금', '토'];
-    function formatKoreanDate(str) {
-      const dt = parseLocalDate(str);
-      return `${dt.getFullYear()}년 ${dt.getMonth() + 1}월 ${dt.getDate()}일 (${DAY_NAMES_KR[dt.getDay()]})`;
-    }
-
-    // =========================================================================
-    // 3. STATE & SEED DATA (Key: cta_scheduler_v1)
-    // =========================================================================
-    const STORAGE_KEY = 'cta_scheduler_v1';
-
-    function createDefaultState() {
-      const today = getTodayStr();
-      const subjects = [
-        { id: 'sub_fa', name: '재무회계', color: '#3b82f6', targetDate: '2027-02-28', reviewCycle: [1, 3, 7, 14, 30] },
-        { id: 'sub_cost', name: '원가관리회계', color: '#8b5cf6', targetDate: '2027-02-20', reviewCycle: [1, 3, 7, 14, 30] },
-        { id: 'sub_vat', name: '부가가치세법', color: '#10b981', targetDate: '2027-02-15', reviewCycle: [1, 3, 7, 14, 30] },
-        { id: 'sub_corp', name: '법인세법', color: '#14b8a6', targetDate: '2027-03-10', reviewCycle: [1, 3, 7, 14, 30] },
-        { id: 'sub_inc', name: '소득세법', color: '#06b6d4', targetDate: '2027-03-15', reviewCycle: [1, 3, 7, 14, 30] },
-        { id: 'sub_basic', name: '국세기본법', color: '#0ea5e9', targetDate: '2027-02-10', reviewCycle: [1, 3, 7, 14, 30] },
-        { id: 'sub_admin', name: '행정소송법', color: '#f59e0b', targetDate: '2027-03-05', reviewCycle: [1, 3, 7, 14, 30] },
-        { id: 'sub_fin', name: '재정학', color: '#f43f5e', targetDate: '2027-03-01', reviewCycle: [1, 3, 7, 14, 30] }
-      ];
-
-      const raw = [
-        { s: 'sub_fa', t: '개념체계와 재무제표 표시', i: '중', m: '질적특성 및 유동/비유동 구분' },
-        { s: 'sub_fa', t: '현금및금융자산', i: '상', m: 'FVPL·FVOCI·AC 분류 및 손상' },
-        { s: 'sub_fa', t: '재고자산', i: '상', m: '저가법 평가손실 및 소매재고법' },
-        { s: 'sub_fa', t: '유형자산과 차입원가', i: '상', m: '재평가모형, 정부보조금, 자본화' },
-        { s: 'sub_fa', t: '충당부채와 사채', i: '상', m: '유효이자율법 상각표 암기' },
-        { s: 'sub_fa', t: '자본과 주당이익', i: '상', m: '희석주당이익 계산 순서' },
-        { s: 'sub_cost', t: '원가의 흐름과 개별원가계산', i: '중', m: '제조간접원가 배부차이 조정' },
-        { s: 'sub_cost', t: '종합원가계산과 공손', i: '상', m: '평균법·선입선출법 완성품환산량' },
-        { s: 'sub_cost', t: '표준원가계산과 차이분석', i: '상', m: '가격·능률·조업도 차이' },
-        { s: 'sub_cost', t: 'CVP 분석과 의사결정', i: '상', m: '손익분기점 및 특별주문' },
-        { s: 'sub_vat', t: '총칙 및 과세거래(간주공급)', i: '상', m: '자가공급·개인적공급·사업상증여' },
-        { s: 'sub_vat', t: '영세율과 면세', i: '상', m: '면세포기 및 공통매입세액 안분' },
-        { s: 'sub_vat', t: '과세표준과 매입세액불공제', i: '상', m: '비영업용 소형승용차·접대비' },
-        { s: 'sub_corp', t: '세무조정과 소득처분', i: '상', m: '유보·상여·배당·기타사외유출' },
-        { s: 'sub_corp', t: '익금과 손금(업무추진비·기부금)', i: '상', m: '한도초과액 손금불산입 및 이월' },
-        { s: 'sub_corp', t: '감가상각과 충당금', i: '상', m: '시부인 계산 및 대손충당금 한도' },
-        { s: 'sub_corp', t: '부당행위계산부인', i: '상', m: '특수관계인 시가 및 가지급금 인정이자' },
-        { s: 'sub_inc', t: '금융소득종합과세(이자·배당)', i: '상', m: '2천만원 기준 및 Gross-up' },
-        { s: 'sub_inc', t: '사업소득과 근로소득', i: '중', m: '비과세 근로소득 항목' },
-        { s: 'sub_inc', t: '양도소득세', i: '상', m: '1세대 1주택 비과세 요건' },
-        { s: 'sub_basic', t: '조세총론 및 국세부과의 원칙', i: '중', m: '실질과세·신의성실 원칙' },
-        { s: 'sub_basic', t: '납세의무 성립·확정·소멸', i: '상', m: '부과제척기간(5/7/10년) 및 소멸시효' },
-        { s: 'sub_basic', t: '과세전적부심사 및 불복청구', i: '상', m: '90일 청구기간 및 필요적 전치주의' },
-        { s: 'sub_admin', t: '취소소송의 대상적격(처분성)', i: '상', m: '거부처분·고시·내부행위 판례' },
-        { s: 'sub_admin', t: '원고적격과 협의의 소익', i: '상', m: '경업자·경원자·인인소송' },
-        { s: 'sub_admin', t: '집행정지와 판결의 효력', i: '상', m: '기속력·형성력·기판력' },
-        { s: 'sub_fin', t: '시장실패와 공공재·외부성', i: '상', m: '사무엘슨 조건, 피구세, 코즈정리' },
-        { s: 'sub_fin', t: '조세의 전가와 귀착·초과부담', i: '상', m: '탄력성과 조세귀착, 램지규칙' }
-      ];
-
-      const chapters = raw.map((c, idx) => ({
-        id: `ch_${idx + 1}`,
-        subjectId: c.s,
-        title: c.t,
-        importance: c.i,
-        roundCount: 0,
-        memo: c.m,
-        taskType: 'new',
-        scheduledDate: null,
-        reviewStage: 0,
-        oCount: 0,
-        triCount: 0,
-        xCount: 0,
-        lastStudiedDate: null,
-        completionHistory: []
-      }));
-
-      const st = {
-        exam: { title: '세무사(CTA) 1차 시험', dDay: '2027-04-24' },
-        weekdayHours: { 1: 8, 2: 8, 3: 8, 4: 8, 5: 8, 6: 4, 0: 0 },
-        studyLogs: {},
-        updatedAt: 0,
-        subjects,
-        chapters
-      };
-
-      autoScheduleChapters(st, null, false);
-
-      // Seed realistic today new, today review, and overdue items
-      chapters[0].taskType = 'review'; chapters[0].roundCount = 2; chapters[0].reviewStage = 1; chapters[0].scheduledDate = today;
-      chapters[0].oCount = 1; chapters[0].triCount = 1; chapters[0].lastStudiedDate = addDays(today, -3);
-      chapters[0].completionHistory = [{ date: addDays(today, -4), type: 'new', rating: null }, { date: addDays(today, -3), type: 'review', rating: '△' }];
-
-      chapters[10].taskType = 'review'; chapters[10].roundCount = 2; chapters[10].reviewStage = 0; chapters[10].scheduledDate = today;
-      chapters[10].xCount = 2; chapters[10].triCount = 1; chapters[10].lastStudiedDate = addDays(today, -1);
-      chapters[10].completionHistory = [{ date: addDays(today, -3), type: 'new', rating: null }, { date: addDays(today, -1), type: 'review', rating: 'X' }];
-
-      chapters[6].taskType = 'new'; chapters[6].scheduledDate = addDays(today, -1);
-      chapters[20].taskType = 'review'; chapters[20].roundCount = 1; chapters[20].reviewStage = 0; chapters[20].scheduledDate = addDays(today, -2);
-      chapters[20].triCount = 1; chapters[20].lastStudiedDate = addDays(today, -3);
-
-      chapters[1].scheduledDate = today;
-      chapters[13].scheduledDate = today;
-      chapters[23].scheduledDate = today;
-
-      return st;
-    }
-
-    function normalizeState(st) {
-      if (!st || typeof st !== 'object') return createDefaultState();
-      if (!st.exam) st.exam = { title: '세무사(CTA) 1차 시험', dDay: '2027-04-24' };
-      if (!st.weekdayHours) st.weekdayHours = { 1: 8, 2: 8, 3: 8, 4: 8, 5: 8, 6: 4, 0: 0 };
-      if (!st.studyLogs || typeof st.studyLogs !== 'object') st.studyLogs = {};
-      if (typeof st.updatedAt !== 'number') st.updatedAt = 0;
-      if (!Array.isArray(st.subjects)) st.subjects = [];
-      if (!Array.isArray(st.chapters)) st.chapters = [];
-      st.chapters.forEach(c => {
-        if (!Array.isArray(c.completionHistory)) c.completionHistory = [];
-      });
-      return st;
-    }
+    const DEFAULT_DATA = {
+      activeSubject: "원가관리회계",
+      todos: [
+        { id: 1, text: "원가관리회계 기출/연습서 1단원 복습", done: false },
+        { id: 2, text: "법인세법 세무조정 핵심 요약 정리", done: false }
+      ],
+      topics: [
+        { id: 101, subject: "재무회계", title: "재고자산 및 유형·무형자산", reviews: 1, done: false, memo: "김영덕 중급회계" },
+        { id: 102, subject: "재무회계", title: "금융자산 및 금융부채", reviews: 0, done: false, memo: "" },
+        { id: 103, subject: "원가관리회계", title: "개별원가·종합원가계산", reviews: 2, done: true, memo: "CVP 분석 연계" },
+        { id: 104, subject: "원가관리회계", title: "표준원가계산 및 차이분석", reviews: 1, done: false, memo: "고정제조간접원가 주의" },
+        { id: 105, subject: "세법개론", title: "국세기본법 핵심 조문", reviews: 1, done: false, memo: "불복청구·제척기간" },
+        { id: 106, subject: "세법개론", title: "부가가치세법 과세표준·매입세액", reviews: 0, done: false, memo: "" },
+        { id: 107, subject: "세법개론", title: "법인세법 손금·접대비·감가상각", reviews: 0, done: false, memo: "" }
+      ]
+    };
 
     let state = loadState();
-    let lastSnapshot = null;
-    let currentTab = 'today';
-    let todayFilterSub = 'all';
-    let calendarView = 'month';
-    let calendarCursor = getTodayStr();
-    let selectedCalDate = getTodayStr();
-
-    // Stopwatch Timer State
-    let timerRunning = false;
-    let timerStartTs = null;
-    let timerBaseSec = 0;
-    let timerDateKey = getTodayStr();
-    let timerIntervalId = null;
-
-    // Firebase Cloud Sync State
-    let fbReady = false;
-    let fbAuth = null;
-    let fbDb = null;
-    let fbUser = null;
-    let fbUnsubscribe = null;
-    let fbSyncStatus = 'unconfigured'; // 'unconfigured' | 'signed_out' | 'syncing' | 'synced' | 'error'
-    let fbLastSyncTime = null;
-    let fbWriteTimer = null;
 
     function loadState() {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
-        if (raw) return normalizeState(JSON.parse(raw));
-      } catch (e) {}
-      const def = createDefaultState();
-      saveState(def, false);
-      return def;
-    }
-
-    function saveState(st = state, syncCloud = true) {
-      st.updatedAt = Date.now();
-      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(st)); } catch (e) {}
-      if (syncCloud && fbReady && fbUser) {
-        scheduleCloudUpload(st);
+        if (!raw) return JSON.parse(JSON.stringify(DEFAULT_DATA));
+        const parsed = JSON.parse(raw);
+        if (!parsed || !Array.isArray(parsed.topics) || !Array.isArray(parsed.todos)) {
+          return JSON.parse(JSON.stringify(DEFAULT_DATA));
+        }
+        return parsed;
+      } catch (e) {
+        return JSON.parse(JSON.stringify(DEFAULT_DATA));
       }
     }
 
-    // =========================================================================
-    // 3.2 FIREBASE REAL-TIME CLOUD SYNC (Google Login + Firestore)
-    // =========================================================================
-    function getActiveFirebaseConfig() {
-      if (FIREBASE_CONFIG && FIREBASE_CONFIG.apiKey && FIREBASE_CONFIG.projectId) {
-        return FIREBASE_CONFIG;
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {
+        alert("저장 공간이 부족하여 저장하지 못했습니다.");
       }
-      if (typeof firebaseConfig !== 'undefined' && firebaseConfig && firebaseConfig.apiKey && firebaseConfig.projectId) {
-        return firebaseConfig;
-      }
-      return null;
     }
 
-    function isFirebaseConfigured() {
-      return Boolean(getActiveFirebaseConfig());
+    function updateDates() {
+      const now = new Date();
+      const days = ["일", "월", "화", "수", "목", "금", "토"];
+      const y = now.getFullYear();
+      const m = String(now.getMonth() + 1).padStart(2, "0");
+      const d = String(now.getDate()).padStart(2, "0");
+      document.getElementById("todayText").textContent = `${y}년 ${m}월 ${d}일 (${days[now.getDay()]})`;
+
+      const todayZero = new Date(y, now.getMonth(), now.getDate());
+      const exam1 = new Date(2027, 3, 24);
+      const exam2 = new Date(2027, 6, 17);
+
+      const diff1 = Math.ceil((exam1 - todayZero) / 86400000);
+      const diff2 = Math.ceil((exam2 - todayZero) / 86400000);
+
+      document.getElementById("dday1").textContent = diff1 >= 0 ? `D-${diff1}` : `D+${Math.abs(diff1)}`;
+      document.getElementById("dday2").textContent = diff2 >= 0 ? `D-${diff2}` : `D+${Math.abs(diff2)}`;
     }
 
-    function initFirebaseSync() {
-      const activeConfig = getActiveFirebaseConfig();
-      if (!activeConfig || typeof firebase === 'undefined') {
-        fbSyncStatus = 'unconfigured';
-        renderCloudUI();
+    function render() {
+      renderStats();
+      renderTodos();
+      renderTabs();
+      renderTopics();
+    }
+
+    function renderStats() {
+      const total = state.topics.length;
+      const done = state.topics.filter(t => t.done).length;
+      const reviews = state.topics.reduce((acc, t) => acc + (Number(t.reviews) || 0), 0);
+      const pct = total === 0 ? 0 : Math.round((done / total) * 100);
+
+      document.getElementById("overallPct").textContent = `${pct}%`;
+      document.getElementById("overallBar").style.width = `${pct}%`;
+      document.getElementById("overallCount").textContent = `완료 ${done} / 전체 ${total} 단원`;
+      document.getElementById("totalReviews").textContent = `누적 회독 ${reviews}회`;
+    }
+
+    function renderTodos() {
+      const list = document.getElementById("todoList");
+      list.innerHTML = "";
+      if (state.todos.length === 0) {
+        list.innerHTML = `<li style="color:var(--muted); font-size:0.85rem;">오늘 할 일을 추가해 보세요.</li>`;
+        return;
+      }
+      state.todos.forEach(item => {
+        const li = document.createElement("li");
+        li.className = "todo-item" + (item.done ? " done" : "");
+        li.innerHTML = `
+          <label class="todo-left">
+            <input type="checkbox" ${item.done ? "checked" : ""} onchange="toggleTodo(${item.id})" />
+            <span>${escapeHtml(item.text)}</span>
+          </label>
+          <button class="btn-sm btn-danger" onclick="deleteTodo(${item.id})">삭제</button>
+        `;
+        list.appendChild(li);
+      });
+    }
+
+    function renderTabs() {
+      const wrap = document.getElementById("subjectTabs");
+      wrap.innerHTML = "";
+      DEFAULT_SUBJECTS.forEach(subj => {
+        const count = state.topics.filter(t => t.subject === subj).length;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "tab" + (state.activeSubject === subj ? " active" : "");
+        btn.textContent = `${subj} (${count})`;
+        btn.onclick = () => {
+          state.activeSubject = subj;
+          saveState();
+          render();
+        };
+        wrap.appendChild(btn);
+      });
+    }
+
+    function renderTopics() {
+      const list = document.getElementById("topicList");
+      const filtered = state.topics.filter(t => t.subject === state.activeSubject);
+      const doneCnt = filtered.filter(t => t.done).length;
+      document.getElementById("subjectSummary").textContent =
+        `${state.activeSubject}: ${doneCnt}/${filtered.length} 완료`;
+
+      list.innerHTML = "";
+      if (filtered.length === 0) {
+        list.innerHTML = `<div style="color:var(--muted); font-size:0.88rem; padding:12px 4px;">등록된 단원이 없습니다. 위 입력창에서 추가하세요.</div>`;
         return;
       }
 
-      try {
-        if (!firebase.apps.length) {
-          firebase.initializeApp(activeConfig);
-        }
-        fbAuth = firebase.auth();
-        fbDb = firebase.firestore();
-        fbReady = true;
-        fbSyncStatus = 'signed_out';
-
-        fbAuth.getRedirectResult().catch(() => {});
-
-        fbAuth.onAuthStateChanged(user => {
-// ... existing code ... -->
-    async function signInWithGoogle() {
-      if (!fbReady) {
-        openCloudSyncSheet();
-        return;
-      }
-      const provider = new firebase.auth.GoogleAuthProvider();
-      const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
-      try {
-        haptic(12);
-        if (isStandalone) {
-          await fbAuth.signInWithRedirect(provider);
-          return;
-        }
-        await fbAuth.signInWithPopup(provider);
-        closeBottomSheet();
-        showToast('구글 계정으로 로그인되었습니다! 실시간 동기화가 시작됩니다.', 'emerald');
-      } catch (err) {
-        console.error('Google Sign-In error:', err);
-        if (err.code === 'auth/popup-blocked' || err.code === 'auth/operation-not-supported-in-this-environment') {
-          await fbAuth.signInWithRedirect(provider);
-        } else if (err.code === 'auth/unauthorized-domain') {
-          showToast('Firebase 콘솔 → Authentication → 승인된 도메인에 현재 주소를 추가해 주세요.', 'rose');
-        } else if (err.code !== 'auth/popup-closed-by-user') {
-          showToast(`로그인 오류: ${err.message}`, 'rose');
-        }
-      }
+      filtered.forEach(t => {
+        const div = document.createElement("div");
+        div.className = "topic-card" + (t.done ? " completed" : "");
+        div.innerHTML = `
+          <div class="topic-info">
+            <div class="topic-name">${escapeHtml(t.title)}</div>
+            <div class="topic-meta">${t.memo ? escapeHtml(t.memo) : "메모 없음"}</div>
+          </div>
+          <div class="topic-actions">
+            <span class="badge ${t.done ? "done" : ""}">${t.reviews}회독</span>
+            <button class="btn-sm" onclick="changeReview(${t.id}, 1)">+1회독</button>
+            <button class="btn-sm" onclick="changeReview(${t.id}, -1)">-1</button>
+            <button class="btn-sm ${t.done ? "btn-primary" : ""}" onclick="toggleTopic(${t.id})">
+              ${t.done ? "완료됨" : "완료체크"}
+            </button>
+            <button class="btn-sm btn-danger" onclick="deleteTopic(${t.id})">삭제</button>
+          </div>
+        `;
+        list.appendChild(div);
+      });
     }
-// ... existing code ... -->
+
+    function addTodo(e) {
+      e.preventDefault();
+      const input = document.getElementById("todoInput");
+      const text = input.value.trim();
+      if (!text) return;
+      state.todos.unshift({ id: Date.now(), text, done: false });
+      input.value = "";
+      saveState();
+      renderTodos();
+    }
+
+    function toggleTodo(id) {
+      const target = state.todos.find(t => t.id === id);
+      if (target) target.done = !target.done;
+      saveState();
+      renderTodos();
+    }
+
+    function deleteTodo(id) {
+      state.todos = state.todos.filter(t => t.id !== id);
+      saveState();
+      renderTodos();
+    }
+
+    function clearDoneTodos() {
+      state.todos = state.todos.filter(t => !t.done);
+      saveState();
+      renderTodos();
+    }
+
+    function addTopic(e) {
+      e.preventDefault();
+      const titleEl = document.getElementById("topicInput");
+      const memoEl = document.getElementById("memoInput");
+      const title = titleEl.value.trim();
+      if (!title) return;
+      state.topics.push({
+        id: Date.now(),
+        subject: state.activeSubject,
+        title,
+        reviews: 0,
+        done: false,
+        memo: memoEl.value.trim()
+      });
+      titleEl.value = "";
+      memoEl.value = "";
+      saveState();
+      render();
+    }
+
+    function changeReview(id, delta) {
+      const t = state.topics.find(item => item.id === id);
+      if (!t) return;
+      t.reviews = Math.max(0, (Number(t.reviews) || 0) + delta);
+      saveState();
+      render();
+    }
+
+    function toggleTopic(id) {
+      const t = state.topics.find(item => item.id === id);
+      if (!t) return;
+      t.done = !t.done;
+      saveState();
+      render();
+    }
+
+    function deleteTopic(id) {
+      state.topics = state.topics.filter(item => item.id !== id);
+      saveState();
+      render();
+    }
+
+    function exportData() {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `cta_backup_${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function importData(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function(evt) {
+        try {
+          const imported = JSON.parse(evt.target.result);
+          if (imported && Array.isArray(imported.topics)) {
+            state = imported;
+            saveState();
+            render();
+            alert("백업 데이터를 복원했습니다.");
+          } else {
+            alert("올바른 백업 파일이 아닙니다.");
+          }
+        } catch (err) {
+          alert("파일을 읽는 중 오류가 발생했습니다.");
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    function resetAll() {
+      if (!confirm("모든 진도와 회독 기록을 초기 상태로 되돌릴까요?")) return;
+      state = JSON.parse(JSON.stringify(DEFAULT_DATA));
+      saveState();
+      render();
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    updateDates();
+    render();
+  </script>
+</body>
+</html>
